@@ -1,10 +1,10 @@
 /* The campus on a MapLibre map, every building drawn in the Pocket City manner, with the phone app's features.
    - Ground (roads, water, green, labels): OpenFreeMap vector tiles, restyled in the paper palette; the map has no edge.
      The campus zone (work/zones.json) is a tinted area with a double edge line.
-   - Inside the plot: the buildings and trees as on the 3D page (hand-built landmarks through web3d/kit3d.js, the other
+   - Inside the plot: the buildings and trees as on the 3D page (hand-built landmarks through proto/kit3d.js, the other
      outlines from scene.json with city.json's style rules, the trees, lamps, benches, people and cars).
    - Outside the plot: the buildings in the loaded tiles, drawn with the same generic building code, a slice per frame.
-   - As web3d/main3d.js: the real sun for 淡水 now (shadows inside the plot), dusk and night (windows and lanterns light
+   - The real sun for 淡水 now (shadows inside the plot), dusk and night (windows and lanterns light
      up, the map darkens), the weather now from Open-Meteo (rain, drizzle, fog), ?at= and ?wx= to fix them.
    - The app's interface: the title card with the weather, a tap on a building flies to it, the button back to the campus.
    Data in the page: SCENE (plot metres), CITY, CAMPUS, ZONES, LIVE_CFG, LANDMARKS. */
@@ -71,7 +71,7 @@ function paintMap(night, wet) {
     map.setPaintProperty(l.id, 'text-color', night > .45 ? '#f4efe2' : INK); map.setPaintProperty(l.id, 'text-halo-color', night > .45 ? '#24332e' : '#fffcf2'); } catch (_) {}
 }
 
-/* ---------------- drawing in the Pocket City manner (the same code paths as web3d/main3d.js) ---------------- */
+/* ---------------- drawing in the Pocket City manner ---------------- */
 const areaOf = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
 const inPoly = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 function groundPoly(poly, z, colour) {
@@ -81,7 +81,7 @@ function groundPoly(poly, z, colour) {
   const pts = outer.concat(...holes), rgba = hex2rgb(colour), G = GEO.flat;
   for (const t of tris) for (const i of t) { const p = pts[i]; G.p.push(p[0], p[1], z); G.n.push(0, 0, 1); G.c.push(rgba[0], rgba[1], rgba[2]); G.lit.push(0); }
 }
-// generic buildings: the style rules from city.json, as main3d.js reads them
+// generic buildings: the style rules from city.json
 function matches(c, b) {
   if (!c) return true; const any = (v, x) => (Array.isArray(v) ? v : [v]).includes(x);
   if (c.type && !any(c.type, b.type)) return false; if (c.use && !any(c.use, b.use)) return false;
@@ -177,7 +177,7 @@ function buildFurniture() {
   if (typeof LANTERN_AT === 'function') for (const [x, y] of LANTERN_AT()) lightPool(x, y, 3.6, '#ffe7a8', .5);
 }
 
-/* ---------------- three.js: the toon material (main3d.js's, with the sun's shadows), the façade atlas ---------------- */
+/* ---------------- three.js: the toon material (with the sun's shadows), the façade atlas ---------------- */
 const U = {
   uTone: { value: new THREE.Vector3(-.47, -.63, .91).normalize() }, uView: { value: new THREE.Vector3(0, 0, 1) },
   uNight: { value: 0 }, uLitShare: { value: 0 }, uShadowOn: { value: 1 }, uWet: { value: 0 }, uAtlas: { value: null }, uAtlasN: { value: ATLAS.size / ATLAS.tile },
@@ -235,7 +235,7 @@ const atlasCanvas = document.createElement('canvas'); atlasCanvas.width = atlasC
 const atlasTex = new THREE.CanvasTexture(atlasCanvas); atlasTex.colorSpace = THREE.NoColorSpace; atlasTex.flipY = false; atlasTex.generateMipmaps = false;
 atlasTex.minFilter = THREE.LinearFilter; atlasTex.premultiplyAlpha = false; U.uAtlas.value = atlasTex;
 let atlasDrawn = 0;
-function drawAtlas() {   // the façade tiles (windows), as in web3d/main3d.js; only new tiles are painted. Alpha marks glass for night windows.
+function drawAtlas() {   // the façade tiles (windows); only new tiles are painted. Alpha marks glass for night windows.
   const N = ATLAS.size / ATLAS.tile, g = atlasCanvas.getContext('2d', { willReadFrequently: true }), T = ATLAS.tile;
   for (let i = atlasDrawn; i < ATLAS.list.length; i++) {
     const t = ATLAS.list[i], x0 = (i % N) * T, y0 = Math.floor(i / N) * T;
@@ -396,15 +396,12 @@ function buildPlot() {
   for (const lm of LANDMARKS) {
     if (want !== 'all' && !lm.name.includes(want)) continue;
     try {
-      // its colour on the campus map: grey roofs, windows and glass
-      const col = campusColourOf(lm.name, (lm.ids || [])[0]), from = GEO.flat.p.length, fromGlass = GEO.glass.p.length; FACADE_TINT = col;
-      const r = lm.build(), parts = [].concat(r || []).filter(o => o && typeof o.draw === 'function'); for (const o of parts) o.draw(); FACADE_TINT = null;
-      if (col) { if (!lm.keepRoof) recolourRoofs(null, col, from); tintGlass(col, fromGlass); }   // keepRoof: a real roof colour stays
+      const r = lm.build(), parts = [].concat(r || []).filter(o => o && typeof o.draw === 'function'); for (const o of parts) o.draw();
       for (const id of lm.ids || []) replaced.add(id); LM_COUNT++;
       const key = lm.name.replace(/ w\d+$/, '').replace(/ (beds|lanterns)$/, '').replace(/^操場燈柱與圍網|^籃球架/, '操場與球場');
       const g = groups.get(key) || { fps: [], h: 0 }; groups.set(key, g);
       for (const p of parts) if (p.fp && p.fp.length > 2) { g.fps.push(p.fp); g.h = Math.max(g.h, p.h || p.z1 || 0); }
-    } catch (e) { console.warn('landmark', lm.name, e); FACADE_TINT = null; }
+    } catch (e) { console.warn('landmark', lm.name, e); }
   }
   PICKS.push(...groups.values());
   for (const [name, g] of groups) if (g.fps.length) CATALOG.push({ id: 'lm:' + name, cat: '地標', name, kind: '手工地標', fps: g.fps, h: g.h });
@@ -412,16 +409,15 @@ function buildPlot() {
     const isLm = replaced.has(b.id) || replaced.has(b.of);
     if (b.cut && !isLm) continue;      // cut at the plot's edge: the tiles' whole copy is drawn instead
     for (const id of [b.id, b.of]) { const n = osmNum(id); if (n) plotIds.add(n); }
-    if (!isLm) try { const from = GEO.flat.p.length, col = onCampus(b) && campusColourOf(b.n, b.id); FACADE_TINT = col || null;
-      const h = genericBuilding(b); FACADE_TINT = null; PICKS.push({ fps: [b.ring], h }); if (col) recolourRoofs(null, col, from);
+    if (!isLm) try {
+      const h = genericBuilding(b); PICKS.push({ fps: [b.ring], h });
       if (b.n && onCampus(b)) { const same = CATALOG.find(c => c.cat === '建築' && c.name === b.n);   // one entry per name: its parts together
         if (same) { same.fps.push(b.ring); same.h = Math.max(same.h || 0, h || 0); } else CATALOG.push({ id: 'b:' + b.id, cat: '建築', name: b.n, kind: b.type === 'yes' ? '建築' : b.type, fps: [b.ring], h }); } }
-    catch (e) { FACADE_TINT = null; console.warn('building', b.id, e); }
+    catch (e) { console.warn('building', b.id, e); }
   }
   buildFurniture();
   for (const p of SCENE.pois || []) if (p.name && inPoly([p.x, p.y], CAMPUS)) CATALOG.push({ id: 'p:' + p.name + '@' + Math.round(p.x) + ',' + Math.round(p.y), cat: '地點', name: p.name, kind: p.kind, at: [p.x, p.y] });
-  sendCatalog();
-  if (campusRoofFallback()) recolourRoofs((x, y) => inPoly([x, y], CAMPUS), campusRoofFallback());
+  sendCatalog(); rebuildBillboards();
   flush();
   buildGlows(); buildMovers(); buildRain();
 }
@@ -459,14 +455,14 @@ function buildFeature({ f, polys }) {
 }
 let pumping = false;
 function pump() {
-  if (!queue.length) { pumping = false; return; }
+  if (!queue.length) { pumping = false; rebuildBillboards(); return; }   // the town's buildings are in: places inside them float higher
   pumping = true; const t0 = performance.now();
   while (queue.length && performance.now() - t0 < 14) buildFeature(queue.shift());
   flush(); map.triggerRepaint();
   requestAnimationFrame(pump);
 }
 
-/* ---------------- sun, weather and time: 淡水 now (as main3d.js) ---------------- */
+/* ---------------- sun, weather and time: 淡水 now ---------------- */
 const CFG = LIVE_CFG;
 let fixedAt = params.get('at'), fixedWx = params.get('wx');
 const STATE = { wx: 'clear', crowd: 1, wet: false, level: 0, base: 'summer' };
@@ -532,6 +528,7 @@ function paintSky(alt, wx) {
   else { const [a0, c0] = SKY_KEYS[i - 1], [a1, c1] = SKY_KEYS[i], t = (alt - a1) / (a0 - a1); c = c1.map((x, j) => mix(x, c0[j], t)); }
   const w = WX_SKY[wx];
   if (w) { const n = U.uNight.value; c = [mix(c[0], nightHex(w[0], n), w[2]), mix(c[1], nightHex(w[1], n), w[2]), mix(c[2], nightHex(w[1], n), w[2])]; }
+  SKYU.uTop.value = hex3(c[0]); SKYU.uHor.value = hex3(c[1]); SKYU.uFog.value = hex3(c[2]);
   try { map.setSky({ 'sky-color': c[0], 'horizon-color': c[1], 'fog-color': c[2], 'sky-horizon-blend': .55, 'horizon-fog-blend': .6,
     'fog-ground-blend': wx === 'fog' ? .3 : .75, 'atmosphere-blend': 0 }); } catch (e) { console.warn('sky', e); }
 }
@@ -547,19 +544,227 @@ async function fetchWeather() {
 // the development page (dev/, a parent frame) sets the time and the weather live, without reloading:
 // { type: 'tku-dev-env', manual: true, at: '2026-11-27T18:30', wx: 'rain' }; manual: false goes back to now and the live weather
 // the list of what is on the campus goes to the development page; it sends back { type: 'tku-dev-fly', id } to go there
+// everything the map's own tiles name inside the campus (shops and places, road and path names, parks, water, place names),
+// added to the list as 地圖標示 with the tiles' class, so it can be sorted later; names the list already has are left out
+const TILE_LAYERS = { poi: 'poi', transportation_name: 'road', park: 'park', water_name: 'water', place: 'place', aerodrome_label: 'poi', mountain_peak: 'place' };
+const tileSeen = new Set();
+function collectTileNames(src) {
+  const have = new Set(CATALOG.map(c => c.name)); let added = 0;
+  for (const [sl, group] of Object.entries(TILE_LAYERS)) {
+    let fs; try { fs = map.querySourceFeatures(src, { sourceLayer: sl }); } catch (_) { continue; }
+    for (const f of fs) {
+      const P = f.properties || {}, name = P['name:nonlatin'] || P.name || P['name:latin'] || P.name_en; if (!name) continue;
+      if (/^(B?\d+F?|\d+F)$/i.test(name.trim())) continue;   // floor names on corridors and stairs inside buildings (1F, 2F, B1)
+      const g = f.geometry, pts = g.type === 'Point' ? [g.coordinates] : g.type === 'MultiPoint' ? g.coordinates : g.type === 'LineString' ? g.coordinates
+        : g.type === 'MultiLineString' ? g.coordinates.flat() : g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates.flat(2) : [];
+      if (!pts.length) continue;
+      // a point: where it is; a line or an area: its vertex nearest the middle of its vertices
+      const plot = pts.map(toPlot), m = plot.reduce((a, q) => [a[0] + q[0] / plot.length, a[1] + q[1] / plot.length], [0, 0]);
+      const at = plot.reduce((b, q) => Math.hypot(q[0] - m[0], q[1] - m[1]) < Math.hypot(b[0] - m[0], b[1] - m[1]) ? q : b, plot[0]);
+      if (!inPoly(at, CAMPUS)) continue;
+      const kind = [sl, P.class, P.subclass].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join('/'), key = name + '|' + kind;
+      if (tileSeen.has(key)) continue; tileSeen.add(key);
+      if (have.has(name)) continue;   // already in the list (a landmark, a named building or a scene place)
+      CATALOG.push({ id: 'm:' + key, cat: '地圖標示', name, kind, at, group }); added++;
+    }
+  }
+  if (added) { sendCatalog(); rebuildBillboards(); }
+}
 function sendCatalog() {
   if (window.parent === window || !CATALOG.length) return;
-  window.parent.postMessage({ type: 'tku-dev-catalog', items: CATALOG.map(({ id, cat, name, kind }) => ({ id, cat, name, kind })) }, '*');
+  // icon: the 2D pictogram (its kind sorts the list); tiles: whether the map's own tiles name it too (else it is this
+  // project's own: a hand-built landmark or a place from the scene's OpenStreetMap data)
+  const norm = n => String(n).replace(/[（(].*?[）)]/g, '').replace(/\s|i(?=郵箱)/g, '');
+  const tileNames = CATALOG.filter(c => c.cat === '地圖標示').map(c => norm(c.name)).filter(n => n.length > 1);
+  const inTiles = it => it.cat === '地圖標示' || tileNames.some(n => n === norm(it.name));
+  // place: as shown (placeOf: name, icon, cat, hidden, after the edits); at: its spot (plot metres), to find repeats
+  const spot = it => it.at || (() => { const p = it.fps.flat(); return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; })();
+  window.parent.postMessage({ type: 'tku-dev-catalog', categories: EDITS.categories, auto: CAT_OF_ICON,
+    icons: Object.fromEntries(Object.keys(ICONS).map(k => [k, { zh: ICONS[k].zh, svg: iconSvg(k) }])),
+    items: CATALOG.map(it => ({ id: it.id, cat: it.cat, name: it.name, kind: it.kind, group: it.group, tiles: inTiles(it),
+      at: spot(it).map(v => Math.round(v)), place: placeOf(it) })) }, '*');
 }
 addEventListener('message', e => {
   const d = e.data; if (window.parent === window || e.source !== window.parent || !d) return;
   if (d.type === 'tku-dev-catalog?') { sendCatalog(); return; }
+  if (d.type === 'tku-dev-edits') {   // the development page's edits (work/places.json), tried live
+    EDITS = normEdits(d.edits); for (const b of BBS) b.el.remove(); BBS = []; bbOpen = null; rebuildBillboards(); sendCatalog(); return;
+  }
   if (d.type === 'tku-dev-fly') { const it = CATALOG.find(c => c.id === d.id); if (it) flyToEntry(it); return; }
   if (d.type === 'tku-dev-map') { setLook(d.look); return; }   // the map's look: see LOOK_DEFAULT
   if (d.type !== 'tku-dev-env') return;
   if (d.manual) { fixedAt = typeof d.at === 'string' && !isNaN(new Date(d.at + '+08:00')) ? d.at : null; fixedWx = CFG.weathers[d.wx] ? d.wx : null; applyState(); }
   else { fixedAt = null; fixedWx = null; fetchWeather(); }
 });
+
+
+/* ---------------- the campus icons (2D only) ----------------
+   Every entry of the campus list (the hand-built landmarks, the scene's places, the names in the map's tiles) gets a
+   public pictogram (CNS16282, Taiwan Design Research Institute, CC BY 4.0; tools/fetch_icons.py -> work/icons.json) at its
+   own spot on the ground, in the colour of its kind. A tap shows its full name. Where icons would overlap, the more
+   important one shows (landmarks first, then bigger buildings) and the others wait until the map is zoomed in.
+   Only the 2D view shows them (and the map's road names); the other views show no names at all. The map's own icons and
+   names inside the campus are hidden, as these replace them. */
+const BB_SKIP = new Set(['淡江', '淡江大學|poi/college/university']);   // names of the whole campus, not of a place on it
+// which pictogram: by name first (the names say most), then by the kind OpenStreetMap gives; a teaching building otherwise
+const ICON_RULES = [
+  [/管制站|詢問|服務台|服務中心|校園地圖|總務處|行政大樓|輔導組|系辦|資源中心|information/, 'A001'],   // offices and services too
+  [/郵局|郵箱|post_office|parcel_locker/, 'A025'],
+  [/W\.C|廁所|toilets/, 'A007'],
+  [/衛生保健|clinic|醫/, 'A002'],
+  [/書局|便利|商店|授權校園店|convenience|books|computer|shop/, 'E008'],
+  [/圖書館|自習室/, 'A060'],
+  [/博物館|展示廳|展覽廳|藝術中心|校史館|museum|art_gallery\/(?!artwork)/, 'A059'],
+  [/音樂廳|劇場|表演廳|theatre/, 'E013'],
+  [/會議|茶藝廳/, 'E015'],
+  [/宿舍|學舍|松濤|dormitory|lodging/, 'E003'],
+  [/游泳/, 'D002'], [/體育館/, 'D003'], [/網球|tennis/, 'D005'], [/籃球|basketball/, 'D006'],
+  [/操場|球場|排球|溜冰|司令臺|running|pitch|stadium/, 'D001'],
+  [/機車停車|motorcycle_parking/, 'B017'], [/停車場|parking/, 'B015'],
+  [/淡江大學站|bus_stop|bus_station/, 'B007'],
+  [/咖啡|鬆餅|cafe/, 'E002'],
+  [/餐廳|美食|小小麥|古今中外|restaurant|food_court|deli|fast_food/, 'E001'],
+  [/碑|銅像|銅雕|雕像|里程碑|牆|少女|旅者|溫馨|黃河母親|artwork|memorial|monument/, 'C017'],
+  [/花園|庭園|噴水池|噴泉|休憩|覺軒|福園|瀛苑|亭|廣場|大道|garden|park|shelter|lake/, 'C007'],
+];
+const iconFor = it => { const s = it.name + ' ' + (it.kind || ''); const r = ICON_RULES.find(([re]) => re.test(s)); return r ? r[1] : 'A061'; };
+/* the categories (each with its colour: muted, in the map's own palette; the figure is the paper colour) and the hand
+   edits from the development page, kept in work/places.json (PLACE_EDITS):
+   { categories: [{ name, colour, was }], items: { <entry id>: { name, cat, icon, hidden } } }
+   name: the name shown instead of the map data's; cat: its category; icon: its pictogram; hidden: left out (a repeat).
+   Without an edit an entry's category follows its pictogram (CAT_OF_ICON); roads and paths are 道路與步道. */
+const CAT_DEFAULT = [['教學與研究', '#2f5d50'], ['圖書與自習', '#2f5d50'], ['展演與會議', '#7a5c86'], ['行政與服務', '#3f6b8a'],
+  ['餐飲與購物', '#b0623a'], ['宿舍與住宿', '#8a6d3b'], ['運動場地', '#3b7f86'], ['交通與停車', '#4a5a8c'], ['公園與庭園', '#5f7f3a'],
+  ['雕塑與紀念碑', '#5f7f3a'], ['道路與步道', '#7b7466']].map(([name, colour]) => ({ name, colour }));
+const CAT_OF_ICON = { A061: '教學與研究', A060: '圖書與自習', A059: '展演與會議', E013: '展演與會議', E015: '展演與會議',
+  A001: '行政與服務', A002: '行政與服務', A007: '行政與服務', A025: '行政與服務', E001: '餐飲與購物', E002: '餐飲與購物', E008: '餐飲與購物',
+  E003: '宿舍與住宿', D001: '運動場地', D002: '運動場地', D003: '運動場地', D005: '運動場地', D006: '運動場地',
+  B007: '交通與停車', B015: '交通與停車', B017: '交通與停車', C007: '公園與庭園', C017: '雕塑與紀念碑' };
+const UNSORTED = { name: '未分類', colour: '#6f7a72' };
+const normEdits = e => ({ categories: e && e.categories && e.categories.length ? e.categories : CAT_DEFAULT, items: (e && e.items) || {} });
+let EDITS = normEdits(typeof PLACE_EDITS !== 'undefined' ? PLACE_EDITS : null);
+// a category renamed on the development page keeps its old names in `was`, so entries sorted by their pictogram still find it
+const catOf = name => EDITS.categories.find(c => c.name === name) || EDITS.categories.find(c => (c.was || []).includes(name)) || UNSORTED;
+// an entry as shown: its name, pictogram, category and whether it is left out
+function placeOf(it) {
+  const e = EDITS.items[it.id] || {}, icon = e.icon && ICONS[e.icon] ? e.icon : iconFor(it);
+  const auto = it.group === 'road' ? '道路與步道' : CAT_OF_ICON[icon] || '教學與研究';
+  return { name: e.name || it.name, icon, cat: catOf(e.cat || auto).name, hidden: !!e.hidden };
+}
+const ICONS = (typeof POI_ICONS !== 'undefined' && POI_ICONS.icons) || {};
+function iconSvg(id) {
+  const ic = ICONS[id]; if (!ic) return '';
+  return `<svg viewBox="0 0 ${ic.size} ${ic.size}" aria-hidden="true">` + ic.paths.map(([d, c, rule]) =>
+    `<path d="${d}" fill-rule="${rule}" fill="${c === 'w' ? 'var(--ic-bg)' : 'currentColor'}"/>`).join('') + '</svg>';
+}
+const bbLayer = document.createElement('div'); bbLayer.className = 'bb-layer'; document.body.appendChild(bbLayer);
+let BBS = [], bbOpen = null;   // bbOpen: the icon showing its name
+// buildings for the occlusion test: footprints with their heights, in a 20 m grid
+const OCC = { cell: 20, grid: new Map(), maxH: 0 };
+function buildOccluders() {
+  OCC.grid.clear(); OCC.maxH = 0;
+  for (const p of PICKS) for (const fp of p.fps) {
+    if (!fp || fp.length < 3) continue;
+    const xs = fp.map(q => q[0]), ys = fp.map(q => q[1]), e = { fp, h: p.h || 6, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    OCC.maxH = Math.max(OCC.maxH, e.h);
+    for (let i = Math.floor(e.box[0] / OCC.cell); i <= Math.floor(e.box[2] / OCC.cell); i++)
+      for (let j = Math.floor(e.box[1] / OCC.cell); j <= Math.floor(e.box[3] / OCC.cell); j++) {
+        const k = i + ',' + j; if (!OCC.grid.has(k)) OCC.grid.set(k, []); OCC.grid.get(k).push(e);
+      }
+  }
+}
+// is the spot (x, y, z) hidden behind a building, seen along d (a unit vector from the spot toward the camera)?
+function occluded(x, y, z, d) {
+  if (d[2] <= .02) return false;
+  const top = OCC.maxH + 1, n = Math.min(160, Math.ceil((top - z) / d[2] / 2.5));
+  for (let k = 1; k <= n; k++) {
+    const t = k * 2.5, px = x + d[0] * t, py = y + d[1] * t, pz = z + d[2] * t; if (pz > top) break;
+    const cell = OCC.grid.get(Math.floor(px / OCC.cell) + ',' + Math.floor(py / OCC.cell)); if (!cell) continue;
+    for (const e of cell) if (pz < e.h && px >= e.box[0] && px <= e.box[2] && py >= e.box[1] && py <= e.box[3] && inPoly([px, py], e.fp)) return true;
+  }
+  return false;
+}
+// show or hide an icon's name (one at a time)
+function openIcon(b) {
+  if (bbOpen && bbOpen !== b) bbOpen.el.classList.remove('open');
+  bbOpen = b && bbOpen !== b ? b : null;
+  if (bbOpen) bbOpen.el.classList.add('open'); else if (b) b.el.classList.remove('open');
+}
+function rebuildBillboards() {
+  buildOccluders();
+  const order = { '地標': 0, '建築': 1, '地點': 2, '地圖標示': 3 }, seen = [];
+  // roads and paths are named along themselves by the map (in 2D): no icon for them
+  const list = CATALOG.filter(it => !BB_SKIP.has(it.name) && !BB_SKIP.has(it.name + '|' + it.kind) && it.group !== 'road' && !placeOf(it).hidden).map(it => {
+    let at, area = 0, building = null;
+    if (it.fps) {   // on its biggest part: a group's middle can fall far from any of it (操場與球場 spans the whole campus)
+      const big = it.fps.reduce((m, fp) => areaOf(fp) > areaOf(m) ? fp : m), xs = big.map(p => p[0]), ys = big.map(p => p[1]);
+      at = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+      if (!inPoly(at, big)) at = big.reduce((s, p) => [s[0] + p[0] / big.length, s[1] + p[1] / big.length], [0, 0]);
+      area = it.fps.reduce((s, fp) => s + areaOf(fp), 0); building = it;
+    } else {
+      at = it.at; const b = buildingAt(at[0], at[1]);
+      area = b ? b.fps.reduce((s, fp) => s + areaOf(fp), 0) / 4 : 0; building = b;
+    }
+    const pl = placeOf(it);
+    return { it, at, z: 0, rank: order[it.cat] * 1e7 - area, building, icon: pl.icon, name: pl.name, colour: catOf(pl.cat).colour };
+  }).sort((a, b) => a.rank - b.rank).filter(b => {   // the same name within 30 m: one icon
+    if (seen.some(s => s.name === b.name && Math.hypot(s.at[0] - b.at[0], s.at[1] - b.at[1]) < 30)) return false;
+    seen.push({ name: b.name, at: b.at }); return true;
+  });
+  const keep = new Map(BBS.map(b => [b.it.id, b.el]));
+  BBS = list.map(b => {
+    let el = keep.get(b.it.id);
+    if (el) keep.delete(b.it.id);
+    else {
+      el = document.createElement('button'); el.type = 'button'; el.className = 'bb';
+      el.innerHTML = `<span class="ic">${iconSvg(b.icon)}</span><span class="nm"></span>`;
+      el.querySelector('.nm').textContent = b.name; el.setAttribute('aria-label', b.name);
+      el.style.setProperty('--ic', b.colour);
+      el.onclick = e => { e.stopPropagation(); const b = BBS.find(q => q.el === el); if (b === bbOpen) openIcon(null); else focusIcon(b); };   // again: closes
+      bbLayer.appendChild(el);
+    }
+    return { ...b, el, shown: null, pos: new THREE.Vector4() };
+  });
+  for (const el of keep.values()) el.remove();
+  if (bbOpen) bbOpen = BBS.find(q => q.el === bbOpen.el) || null;
+}
+function placeBillboards() {
+  const on = mode === '2d';
+  bbLayer.hidden = !on;
+  if (!on || !BBS.length) return;
+  const r = map.getCanvas().getBoundingClientRect(), W = r.width, H = r.height, boxes = [], M = camera.projectionMatrix, R = 15;
+  bbLayer.classList.toggle('night', U.uNight.value > .45);
+  // the open one first, so it always shows; then by rank
+  for (const b of bbOpen ? [bbOpen, ...BBS.filter(q => q !== bbOpen)] : BBS) {
+    const v = b.pos.set(b.at[0], b.at[1], 0, 1).applyMatrix4(M);
+    let show = v.w > 0, x = 0, y = 0;
+    if (show) {
+      x = (v.x / v.w + 1) / 2 * W; y = (1 - v.y / v.w) / 2 * H;
+      show = x > -R && x < W + R && y > -R && y < H + R;
+    }
+    if (show) {
+      const box = [x - R, y - R, x + R, y + R];
+      show = b === bbOpen || !boxes.some(q => q[0] < box[2] && box[0] < q[2] && q[1] < box[3] && box[1] < q[3]);
+      if (show) boxes.push(box);
+    }
+    if (show !== b.shown) { b.el.style.display = show ? '' : 'none'; b.shown = show; }
+    if (show) b.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+}
+// the map's own names of buildings and roads show only in 2D (place and water names stay)
+const NAMED = new Set(['transportation_name', 'poi', 'housenumber', 'building', 'aerodrome_label']);
+function namesForMode() {
+  if (!styleReady) return;
+  const vis = mode === '2d' ? 'visible' : 'none';
+  for (const l of map.getStyle().layers) if (l.type === 'symbol' && NAMED.has(l['source-layer']) && map.getLayoutProperty(l.id, 'visibility') !== vis) map.setLayoutProperty(l.id, 'visibility', vis);
+}
+// the map's own icons and names inside the campus give way to the billboards
+function hideTileLabelsOnCampus() {
+  const r = CAMPUS.map(toLngLat), ring = [...r, r[0]], campus = { type: 'Polygon', coordinates: [ring] };
+  for (const l of map.getStyle().layers) if (l.type === 'symbol' && /^poi_|^water_name_point/.test(l.id)) {
+    const f = map.getFilter(l.id); map.setFilter(l.id, f ? ['all', f, ['!', ['within', campus]]] : ['!', ['within', campus]]);
+  }
+}
 
 /* ---------------- the map's look: labels and roads ----------------
    LOOK_DEFAULT is what the page shows. The development page (dev/) sends { type: 'tku-dev-map', look } to try others live;
@@ -637,22 +842,54 @@ function setLook(look) {
   applyLook();
 }
 
+/* the sky and the far haze, drawn first in the three.js layer, over MapLibre's own sky. MapLibre puts its sky line where
+   it would be with the view centred (it does not count the 3D view's padding), a little below the true horizon, and stops
+   drawing the ground well short of that line, which left a strip of plain paper between the two. Here the sky runs down
+   to the true horizon, then a haze over the far ground, fading out just past the last of the ground MapLibre draws. */
+const hex3 = h => new THREE.Vector3(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+const SKYU = { uTop: { value: hex3('#8fc0e6') }, uHor: { value: hex3('#e3edf0') }, uFog: { value: hex3('#eef0ea') }, uH: { value: 2 }, uE: { value: 2 }, uF: { value: 2 } };
+const SKY = new THREE.Scene(), skyCam = new THREE.Camera();
+SKY.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: SKYU, depthTest: false, depthWrite: false, transparent: true,
+  vertexShader: 'varying float vY; void main() { vY = position.y; gl_Position = vec4(position.xy, 0., 1.); }',
+  // heights in clip space (-1 bottom, 1 top): uH the true horizon, uE the far edge of the drawn ground, uF the haze's end
+  fragmentShader: `uniform vec3 uTop, uHor, uFog; uniform float uH, uE, uF; varying float vY;
+    void main() {
+      if (vY < uF) discard;
+      vec3 c; float a = 1.;
+      if (vY >= uH) c = mix(uHor, uTop, smoothstep(0., .9, vY - uH));
+      else if (vY >= uE) c = mix(uFog, uHor, (vY - uE) / max(uH - uE, 1e-4));
+      else { c = uFog; a = smoothstep(0., 1., (vY - uF) / max(uE - uF, 1e-4)); }
+      gl_FragColor = vec4(c, a);
+    }` })));
+// where the horizon and the far edge of the ground fall on the screen, from MapLibre's own camera
+function placeSky() {
+  const t = map.transform, p = map.getPitch() * Math.PI / 180, H = t.height;
+  if (p < .5 || !H) return false;
+  const f = t.cameraToCenterDistance, cy = H / 2 + t.centerOffset.y, hc = f * Math.cos(p);
+  const yH = cy - f / Math.tan(p);                                                    // the true horizon (px from the top)
+  const s = (t.farZ - hc * Math.cos(p)) / Math.sin(p), yv = s * Math.cos(p) - hc * Math.sin(p);
+  const yE = cy - f * yv / t.farZ, yF = yE + Math.max(24, H * .06);                   // the far edge, then the haze's end
+  if (yF <= 0) return false;
+  const ndc = y => 1 - 2 * y / H;
+  SKYU.uH.value = ndc(yH); SKYU.uE.value = ndc(Math.max(yE, yH + 1)); SKYU.uF.value = ndc(yF);
+  return true;
+}
+
 /* ---------------- the map ---------------- */
 // the same view as the 3D page's whole-campus camera: centre of the plot, looking along its yaw (plot -> compass bearing)
 const ISO = { yaw: -35, pitch: 40, ...((CITY.cameras || {}).iso || {}) };
 const look = (() => { const t = ISO.yaw * Math.PI / 180, dx = -Math.cos(t), dy = -Math.sin(t);
   return Math.atan2(dx * Math.cos(ROT) - dy * Math.sin(ROT), dx * Math.sin(ROT) + dy * Math.cos(ROT)) * 180 / Math.PI; })();
 const HOME = { center: toLngLat([ISO.x || 0, ISO.y || 0]), zoom: 15.9, pitch: 90 - 40, bearing: 0 };   // north up (the 3D page's own turn would be `look`)
-const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', ...HOME, maxPitch: 80, antialias: true,   // tilt past ~72° and the sky shows above the horizon
-  attributionControl: { compact: true } });
+const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', ...HOME, maxPitch: 85, maxZoom: 23.5, antialias: true,   // tilt past ~72° and the sky shows above the horizon
+  attributionControl: { compact: true, customAttribution: '圖標 <a href="https://www.tdri.org.tw/zh-TW/design-resource/CNS16282" target="_blank" rel="noopener">台灣設計研究院</a> CC BY 4.0' } });
 window.__map = map;
-window.__world = { WORLD, STATE, U, get triangles() { return triangles; }, get queue() { return queue.length; }, get tileBuildings() { return tileBuildings; }, get landmarks() { return LM_COUNT; }, pickAt: (x, y) => pickAt(x, y), ray: () => ray, get camera() { return camera; }, SOLIDS, PICKS };
+window.__world = { toLngLat, toPlot, WORLD, STATE, U, get triangles() { return triangles; }, get queue() { return queue.length; }, get tileBuildings() { return tileBuildings; }, get landmarks() { return LM_COUNT; }, pickAt: (x, y) => pickAt(x, y), ray: () => ray, get camera() { return camera; }, SOLIDS, PICKS };
 // the style asks for a few icons its sprite does not have: an empty image each instead of a console warning
 map.on('styleimagemissing', e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
-map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showZoom: false }), 'top-right');
 const camera = new THREE.Camera(), inv = new THREE.Matrix4();
 map.on('style.load', () => {
-  restyle(map); addZones(map); addCentreLines(map); styleReady = true; applyLook();
+  restyle(map); addZones(map); addCentreLines(map); hideTileLabelsOnCampus(); styleReady = true; applyLook(); namesForMode();
   // the map's own 3D blocks give way to ours; its flat footprints stay as a hint until a tile's buildings are drawn
   const bl = map.getStyle().layers.filter(l => l['source-layer'] === 'building'), src = bl[0] && bl[0].source;
   for (const l of bl) if (l.type === 'fill-extrusion') map.setLayoutProperty(l.id, 'visibility', 'none');
@@ -678,13 +915,14 @@ map.on('style.load', () => {
       const b = map.getBearing() * Math.PI / 180, p = map.getPitch() * Math.PI / 180, [vx, vy] = enToPlot(-Math.sin(b) * Math.sin(p), -Math.cos(b) * Math.sin(p));
       U.uView.value.set(vx, vy, Math.cos(p)).normalize();
       if (shadowsDirty) { renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
-      renderer.resetState(); renderer.render(WORLD, camera);
+      renderer.resetState(); if (placeSky()) renderer.render(SKY, skyCam); renderer.render(WORLD, camera);
+      placeBillboards();
     },
   });
   // people, cars and rain move: keep drawing (not when the page is hidden)
   const loop = () => { requestAnimationFrame(loop); if (!document.hidden) map.triggerRepaint(); }; loop();
   // new tiles: draw their buildings, a slice per frame so the map keeps moving
-  map.on('idle', () => { if (src) collectTiles(src); if (!pumping && queue.length) pump(); });
+  map.on('idle', () => { if (src) { collectTiles(src); collectTileNames(src); } if (!pumping && queue.length) pump(); });
   map.on('moveend', placeShadows); placeShadows();   // the shadows follow the view
   applyState(); fetchWeather(); setInterval(fetchWeather, 10 * 60 * 1000); setInterval(applyState, 60 * 1000);
   map.once('idle', () => { $('loading').hidden = true; });
@@ -705,26 +943,161 @@ function pickAt(px, py) {
   const o = ray.ray.origin, d = ray.ray.direction, t = d.z ? -o.z / d.z : -1;   // flat landmarks (the track, the plazas): where the tap meets the ground
   return t > 0 ? buildingAt(o.x + d.x * t, o.y + d.y * t) : null;
 }
+// a direction in plot coordinates as a compass bearing for the map (plot -> east/north, then clockwise from north)
+const plotBearing = (dx, dy) => Math.atan2(dx * Math.cos(ROT) - dy * Math.sin(ROT), dx * Math.sin(ROT) + dy * Math.cos(ROT)) * 180 / Math.PI;
+// the camera view the 3D page keeps for a landmark (work/city.json views): by its name, else one aimed inside its outline
+function viewFor(g) {
+  const V = CITY.views || [], strip = n => String(n || '').replace(/[（(].*$/, '').replace(/一帶$/, '').trim();
+  if (g.name) { const n = strip(g.name), v = V.find(v => strip(v.label) === n) || V.find(v => n.length > 1 && (strip(v.label).includes(n) || n.includes(strip(v.label)))); if (v) return v; }
+  return V.find(v => g.fps && g.fps.some(fp => inPoly([v.camera.x, v.camera.y], fp))) || null;
+}
+// the side a building or place is seen from when it has no view of its own: the nearest road or footpath (where its
+// entrance most likely is); returns the direction to look, from that side toward it, or null if no road is near
+function roadSide(x, y) {
+  let best = null, bd = 120;
+  for (const r of SCENE.routes || []) { const q = r.p;
+    for (let i = 0; i < q.length - 1; i++) {
+      const a = q[i], b = q[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), px = a[0] + dx * t, py = a[1] + dy * t, d = Math.hypot(x - px, y - py);
+      if (d < bd && d > .5) { bd = d; best = [x - px, y - py]; }
+    } }
+  return best;
+}
+// fly to a building or place, turned to face its front (a landmark's own view if it has one, else from the nearest road),
+// always from the same distance (FLY_ZOOM); if a building in front would hide it from that side, the next side that shows
+// it is taken (45°, 90°, 135° either way, then from behind). It sits a little below the middle, clear of the title card.
+const FLY_ZOOM = 18.2;
 function flyTo(g) {
-  const pts = g.fps.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const span = Math.max(12, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), (g.h || 0) * 1.2);
-  // the zoom at which the building fills about 60% of the shorter side of the screen
-  const r = map.getCanvas().getBoundingClientRect(), z = Math.log2(40075016.686 * Math.cos(META.lat * Math.PI / 180) * .6 * Math.min(r.width, r.height) / (512 * span));
-  map.flyTo({ center: toLngLat([x, y]), zoom: Math.max(16.5, Math.min(20, z)), duration: 900 });
+  const pts = g.fps ? g.fps.flat() : [g.at], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2, h = g.h || 0;
+  const r = map.getCanvas().getBoundingClientRect();
+  let bearing = map.getBearing(), pitch = Math.max(40, Math.min(62, 62 - h * .5));
+  const v = viewFor(g);
+  if (v) { const t = v.camera.yaw * Math.PI / 180; bearing = plotBearing(-Math.cos(t), -Math.sin(t)); pitch = Math.max(30, Math.min(70, 90 - v.camera.pitch)); }
+  else { const d = roadSide(x, y); if (d) bearing = plotBearing(d[0], d[1]); }
+  // the way from the spot up to the camera for a bearing (the camera looks along the bearing, so it stands opposite)
+  const toCamera = b => { const br = b * Math.PI / 180, el = (90 - pitch) * Math.PI / 180, [px, py] = enToPlot(-Math.sin(br), -Math.cos(br));
+    return [px * Math.cos(el), py * Math.cos(el), Math.sin(el)]; };
+  const spot = [x, y, (g.fps ? h : 0) + 1];   // the top of a building (or just above a place on the ground)
+  if (!OCC.grid.size) buildOccluders();
+  for (const turn of [0, 45, -45, 90, -90, 135, -135, 180]) if (!occluded(spot[0], spot[1], spot[2], toCamera(bearing + turn))) { bearing += turn; break; }
+  map.flyTo({ center: toLngLat([x, y]), zoom: FLY_ZOOM, bearing, pitch, offset: [0, Math.round(r.height * .06)], duration: 1100 });
 }
-map.on('click', e => { const g = pickAt(e.point.x, e.point.y); if (g) flyTo(g); });
-// an entry from the development page's list: a building or landmark is framed like a tap; a place gets a close view,
-// and a marker shows where it is for a few seconds
-let entryMarker = null;
+map.on('click', e => { if (pickMe) return pickedMe(e.lngLat); const g = pickAt(e.point.x, e.point.y); if (g) goTo(g); else if (mode === '2d') openIcon(null); });
+// fly to an entry of the campus list: a landmark or building fills the view; a place inside a building flies to that
+// building; anything else (a statue, a fountain) to its spot. No name tag: the billboard over it already names it.
+// 2D: straight over an icon, north kept where it is (no turn, no tilt), and its name shows
+function focusIcon(b) {
+  if (bbOpen !== b) openIcon(b);
+  map.flyTo({ center: toLngLat(b.at), zoom: Math.max(map.getZoom(), FLY_ZOOM), bearing: map.getBearing(), pitch: 0, padding: NO_PAD, duration: 900 });
+}
 function flyToEntry(it) {
-  let at;
-  if (it.fps) { flyTo(it); const pts = it.fps.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); at = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }
-  else { at = it.at; map.flyTo({ center: toLngLat(at), zoom: 18.6, duration: 900 }); }
-  if (entryMarker) entryMarker.remove();
-  const el = document.createElement('div'); el.className = 'entry-pin'; el.textContent = it.name;
-  entryMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(toLngLat(at)).addTo(map);
-  const mine = entryMarker; setTimeout(() => { if (entryMarker === mine) { mine.remove(); entryMarker = null; } }, 5000);
+  if (mode === '2d') { const b = BBS.find(q => q.it.id === it.id); return b ? focusIcon(b) : map.flyTo({ center: toLngLat(it.at || centreOf(it)), zoom: Math.max(map.getZoom(), FLY_ZOOM), duration: 900 }); }
+  if (it.fps) return flyTo(it);
+  const b = buildingAt(it.at[0], it.at[1]);
+  if (b) return flyTo(b);
+  flyTo({ name: it.name, at: it.at, h: 2 });
 }
-$('home').onclick = () => map.flyTo({ ...HOME, duration: 900 });
+// a tap on a building, by the view: 2D goes over its icon and shows its name; 3D flies to its front
+const centreOf = g => { const pts = g.fps ? g.fps.flat() : [g.at], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; };
+function goTo(g) {
+  if (mode !== '2d') return flyTo(g);
+  const b = BBS.find(q => q.building && (q.building === g || (g.name && q.building.name === g.name)));
+  return b ? focusIcon(b) : openIcon(null);
+}
+
+/* ---------------- the views (2D, 3D), the compass, where you are ----------------
+   One round button switches between them.
+   3D (as the page opens): the map as it always was, the whole campus at first; drag to move, the right mouse button or two
+   fingers to turn and tilt, a tap on a building flies to its front (flyTo). No names.
+   2D: straight down (the tilt is locked at 0); drag to move, turn with two fingers or the right mouse button; the campus
+   icons and the road names show, a tap on one goes over it and shows its name.
+   Where you are: the phone's own place is not asked for (for now). The development page can set one (位置模擬); the
+   find-me button goes there, or back to the whole campus while there is none. */
+const ME_ZOOM = 17.8, NO_PAD = { top: 0, bottom: 0, left: 0, right: 0 };
+let mode = '3d', meFake = false, pickMe = false, me = null, toastT = 0;
+const toast = msg => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3500); };
+// the blue dot, lying on the ground, with a ring for how sure the place is (its accuracy, in metres)
+const meEl = document.createElement('div'); meEl.className = 'me'; meEl.innerHTML = '<i class="acc"></i><i class="dot"></i>';
+const meMarker = new maplibregl.Marker({ element: meEl, pitchAlignment: 'map', rotationAlignment: 'map' });
+function sizeMe() {
+  if (!me) return;
+  const mpp = 40075016.686 * Math.cos(me.ll[1] * Math.PI / 180) / (512 * 2 ** map.getZoom());
+  meEl.firstChild.style.width = meEl.firstChild.style.height = Math.min(600, Math.max(18, 2 * me.acc / mpp)).toFixed(0) + 'px';
+}
+map.on('zoom', sizeMe);
+function setMe(ll, acc) {
+  const first = !me, p = toPlot(ll);
+  me = { ll, p, acc: acc || 10, inside: inPoly(p, CAMPUS) };
+  meMarker.setLngLat(ll); if (first) meMarker.addTo(map); sizeMe();
+}
+// the find-me button: to your place, kept turned as it is (2D straight down); with no place, the whole campus
+function goToMe() {
+  if (me) return map.flyTo({ center: me.ll, zoom: Math.max(map.getZoom(), ME_ZOOM), ...(mode === '2d' ? { pitch: 0 } : {}), duration: 900 });
+  map.flyTo({ ...HOME, ...(mode === '2d' ? { pitch: 0, bearing: map.getBearing() } : {}), duration: 900 });
+}
+const MODES = ['3d', '2d'], MODE_NAME = { '2d': '2D 平面', '3d': '3D 立體' };
+function setMode(m, first) {   // first: as the page opens
+  mode = m; document.body.dataset.mode = m;
+  const btn = $('mode'); btn.dataset.m = m; btn.title = `視角：${MODE_NAME[m]}（點一下切換）`; btn.setAttribute('aria-label', btn.title);
+  map.dragPan.enable(); map.doubleClickZoom.enable(); map.scrollZoom.enable(); map.touchZoomRotate.enable(); map.keyboard.enable(); map.dragRotate.enable();
+  if (m === '2d') {
+    map.touchPitch.disable();
+    map.easeTo({ pitch: 0, padding: NO_PAD, duration: first ? 0 : 700 });
+    map.once('moveend', () => { if (mode === '2d') map.setMaxPitch(0); });
+  } else {
+    map.touchPitch.enable(); map.setMaxPitch(85); openIcon(null);
+    if (!first) map.easeTo({ pitch: HOME.pitch, padding: NO_PAD, duration: 700 });
+  }
+  namesForMode();
+  if (!first) toast(MODE_NAME[m]);
+}
+// the development page can pretend you are somewhere: { type: 'tku-dev-me', on, ll: [lng, lat], acc } puts you there,
+// { pick: true } makes the next tap on the map the place (sent back as { type: 'tku-dev-me-picked', ll }), and
+// { on: false } takes it away
+function fakeMe(ll, acc) { meFake = true; setMe(ll, acc); goToMe(); }
+function pickedMe(ll) {
+  pickMe = false; map.getCanvas().style.cursor = '';
+  const at = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)];
+  fakeMe(at, me ? me.acc : 10);
+  window.parent.postMessage({ type: 'tku-dev-me-picked', ll: at }, '*');
+}
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.type !== 'tku-dev-me') return;
+  if (d.pick) { pickMe = true; map.getCanvas().style.cursor = 'crosshair'; return; }
+  if (d.on === false) { meFake = false; me = null; meMarker.remove(); return; }
+  let ll = d.ll;
+  if (!ll && d.name) { const it = CATALOG.find(c => c.name === d.name); if (it) ll = toLngLat(centreOf(it)).map(v => +v.toFixed(6)); }
+  if (!ll) return;
+  fakeMe(ll, d.acc);
+  if (!d.ll) window.parent.postMessage({ type: 'tku-dev-me-picked', ll }, '*');   // a place by name: its spot goes back to the page
+});
+// the development page's walking stick: { type: 'tku-dev-walk', x, y }, each from -1 to 1 (y ahead, x to the right of
+// where the view looks), walks the pretend place at up to WALK metres a second, the map's middle with it.
+// The place goes back to the page now and then.
+const WALK = 2.2;
+let walk = [0, 0], walkT = 0, walkSent = 0;
+addEventListener('message', e => {
+  const d = e.data; if (!d || d.type !== 'tku-dev-walk') return;
+  walk = [Math.max(-1, Math.min(1, +d.x || 0)), Math.max(-1, Math.min(1, +d.y || 0))];
+  if ((walk[0] || walk[1]) && !me) { meFake = true; setMe(map.getCenter().toArray(), 10); }   // start from the middle of the view
+});
+(function walkStep(now) {
+  requestAnimationFrame(walkStep);
+  const dt = Math.min(.1, (now - (walkT || now)) / 1000); walkT = now;
+  if ((!walk[0] && !walk[1]) || !me) return;
+  const br = map.getBearing() * Math.PI / 180, [fx, fy] = enToPlot(Math.sin(br), Math.cos(br)), [rx, ry] = enToPlot(Math.cos(br), -Math.sin(br));
+  const k = WALK * dt, p = [me.p[0] + (fx * walk[1] + rx * walk[0]) * k, me.p[1] + (fy * walk[1] + ry * walk[0]) * k], ll = toLngLat(p);
+  setMe(ll, me.acc); map.jumpTo({ center: ll });
+  if (now - walkSent > 400) { walkSent = now; window.parent.postMessage({ type: 'tku-dev-me-picked', ll: ll.map(v => +v.toFixed(6)) }, '*'); }
+})(0);
+$('mode').onclick = () => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
+$('locate').onclick = goToMe;
+// the compass: points north; a tap turns north up again
+const needle = $('compass').firstElementChild;
+const turnNeedle = () => { needle.style.transform = `rotate(${-map.getBearing()}deg)`; };
+map.on('rotate', turnNeedle); turnNeedle();
+$('compass').onclick = () => map.easeTo({ bearing: 0, duration: 600 });
+setMode('3d', true);
 })();

@@ -10,7 +10,7 @@
    under a deep white cornice; 工學大樓 white tiles and recessed window bands (its mosaic stair tower is not drawn).
    工學大樓's roof: an aerial photo (萌芽悠遊網, 2021-04-22, viewed only, not stored) shows it painted green, with long tan
    barrel-vault skylights running along the building, a small solar array, and air-conditioning plant and tanks at one end.
-   The roof keeps this real colour (keepRoof) instead of the campus map's; the number, length and place of the vaults,
+   the number, length and place of the vaults,
    the array and the plant are read by eye from the one photo (推定).
    建築館: a street-level photo the user supplied (2025) — white walls, grey window bays, four storeys. */
 const JS_TOWER = 'w235418157', JS_ROUND = 'w295324709', JS_TERRACE = 'w461340670', ENG = 'w235418104', ENG_MAIN = 'w235418107', ARCH = 'w294126064';
@@ -104,7 +104,7 @@ function engMain() {
 
 LANDMARKS.push(
   { name: '驚聲紀念大樓', ids: [JS_TOWER, JS_ROUND, JS_TERRACE], build: chingSheng },
-  { name: '工學大樓', ids: [ENG_MAIN], build: engMain, keepRoof: true },
+  { name: '工學大樓', ids: [ENG_MAIN], build: engMain },
   { name: '工學館', ids: [ENG], build: engHall },
   { name: '建築館', ids: [ARCH], build: plainHall(ARCH, 4, 3.8, { facade: 'office', wall: '#f2f1ec', top: '#d6d4ce', bay: 3, glass: ['#6a7378', '#737c80'], frame: '#f6f5f2', trim: '#e6e5e0' }) },
 );

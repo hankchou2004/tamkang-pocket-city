@@ -110,3 +110,10 @@
 - 大忠管制站 and 淡江大學站 on 大忠街 (紅27, 756), Street View 2024-01 — a white booth round at one end with a deep fascia and
   a barrier arm; a shelter with a blue fascia and a bench, steps with handrails beside it. Interpreted: the arm's side, the
   shelter's length, the steps' size and place.
+
+## Map icons (the MapLibre page's 2D view)
+- The pictograms for buildings and facilities are Taiwan's national standard CNS16282 public pictograms
+  (圖形符號－一般公共及基本安全圖標) by the Taiwan Design Research Institute (台灣設計研究院), licensed CC BY 4.0:
+  https://www.tdri.org.tw/zh-TW/design-resource/CNS16282 . The SVG files are fetched from the index at
+  https://icons.odportal.tw/ by tools/fetch_icons.py into work/icons.json. Changed: recoloured (a paper-coloured figure on
+  a coloured disc by kind); the shapes are unchanged. The credit shows in the map's attribution.

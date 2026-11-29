@@ -31,25 +31,24 @@ description: 在淡江校園地圖新增或重畫一棟手工建模的建築、�
 - 一般建築的舊樣式設定如果在 `work/city.json` 的 `buildings` 裡，改成手工建模後要移除。
 
 ## 4. 視角、說明、狀態
-- `work/city.json` 的 `views` 加一個視角，放在 `trees` 之前；`notes` 補一段說明，附來源連結。
+- `work/city.json` 的 `views` 加一個視角，放在 `trees` 之前（3D 點建築飛過去時用它決定從哪一面看）；`notes` 補一段說明，附來源連結。
 - `docs/buildings.md` 加一列，狀態寫「照片」「文字」「部分示意」「示意」之一。`docs/sources.md` 補來源。
 
 ## 5. 檢查
 ```
-python tools/build.py --views <視角id>
-node tools/shot3d.mjs tamkang-campus.html --out shots/t --view check:<x>,<y>:<zoom>
-python tools/build.py --views <視角id> --at 2026-11-27T19:30
+python tools/build.py --check <x>,<y>              # 小建築或雕塑加 --zoom 19.5
 ```
-- 六個角度都要看：沒有破洞、穿模，入口和特殊立面朝向正確，不會被鄰棟擋住。
-- 夜景燈光正常，主控台沒有錯誤。
-- 最後跑 `python tools/build.py --site-pages`，確認首頁（MapLibre 版）也能建置。
-- 用完刪掉 `shots/t`。
+- 看 `shots/check.png`（白天）和 `shots/check-night.png`（夜晚），各是六個方向加正上方拼成的一張圖。
+- 六個方向都要看：沒有破洞、穿模，入口和特殊立面朝向正確，不會被鄰棟擋住。
+- 夜景燈光正常；工具要回報主控台「no errors」。
+- 開首頁切到 2D，確認它的圖標和名稱正確。
+- 用完刪掉 `shots/`。
 
 ## 6. 回報
 用繁體中文告訴使用者：
 - 畫了什麼。
 - 依據哪些照片。
 - 哪些是推定的。
-- 新視角叫什麼。
+- 新視角叫什麼，附上檢查總覽圖。
 
 不要自行提交或推送。

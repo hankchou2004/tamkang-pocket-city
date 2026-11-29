@@ -13,13 +13,31 @@ html,body{margin:0;height:100%;background:#f6f3e9;overflow:hidden;font:14px/1.4 
 .bar>div{display:inline-block;max-width:100%;padding:8px 12px 7px;border:1px solid #c9cdbf;border-radius:12px;background:#fffcf2ee;box-shadow:0 3px 0 #7b80661a}
 .bar b{display:block;font:700 17px/1.15 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
 .bar small{display:block;margin-top:2px;font-size:11px;color:#5e6a5c}
-#home{position:fixed;z-index:2;right:12px;bottom:calc(env(safe-area-inset-bottom) + 34px);width:48px;height:48px;border-radius:50%;border:1px solid #c1c7b8;background:#fffcf2;box-shadow:0 3px 0 #7b80661a,0 3px 10px #4d543624;display:grid;place-items:center;color:#263c35;cursor:pointer}
-#home svg{width:22px;height:22px}
+.fab{position:fixed;z-index:2;right:12px;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid #c1c7b8;background:#fffcf2;box-shadow:0 3px 0 #7b80661a,0 3px 10px #4d543624;display:grid;place-items:center;color:#263c35;cursor:pointer}
+.fab svg{width:22px;height:22px}
+#compass{top:calc(env(safe-area-inset-top) + 12px)}
+#compass span{display:grid;place-items:center;transition:transform .1s linear}
+#locate{bottom:calc(env(safe-area-inset-bottom) + 34px + 48px + 12px)}
+#mode{bottom:calc(env(safe-area-inset-bottom) + 34px);width:48px;height:48px;background:#2f4f43;border-color:#2f4f43;color:#fffcf2;font:700 15px/1 inherit;font-family:inherit;letter-spacing:.02em}
+#mode>span{display:none;place-items:center}
+#mode[data-m="2d"]>[data-v="2d"],#mode[data-m="3d"]>[data-v="3d"]{display:grid}
+#toast{position:fixed;z-index:3;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);max-width:calc(100% - 32px);padding:8px 14px;border-radius:10px;background:#263c35ee;color:#fffcf2;font-size:13px;text-align:center;pointer-events:none}
+#toast[hidden]{display:none}
+.me{width:0;height:0;pointer-events:none}
+.me i{position:absolute;left:0;top:0;border-radius:50%;transform:translate(-50%,-50%)}
+.me .acc{background:#3b82c433;border:1px solid #3b82c466}
+.me .dot{width:14px;height:14px;background:#3b82c4;border:2.5px solid #fff;box-shadow:0 1px 4px #0005}
 .haze{position:fixed;inset:0;z-index:1;pointer-events:none;background:rgba(224,207,176,.38);mix-blend-mode:multiply;opacity:0;transition:opacity 2s}
 .loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;font:12px ui-monospace,Menlo,Consolas,monospace;color:#626c60;background:#fffcf2cc;padding:4px 10px;border-radius:6px;pointer-events:none}
-.maplibregl-ctrl-top-right{top:calc(env(safe-area-inset-top) + 4px)}
-.entry-pin{position:relative;margin-bottom:10px;padding:5px 10px;border-radius:999px;background:#2f4f43;color:#fff;font:600 12px/1 "Noto Sans TC","Microsoft JhengHei",sans-serif;white-space:nowrap;box-shadow:0 3px 10px #1f2a2640;pointer-events:none}
-.entry-pin::after{content:'';position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:#2f4f43}
+.bb-layer{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.bb{position:absolute;left:0;top:0;margin:0;padding:0;border:0;background:none;transform-origin:0 0;translate:-50% -50%;pointer-events:auto;cursor:pointer;--ic-bg:var(--ic)}
+.bb .ic{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ic);color:#fffcf2;border:2px solid #fffcf2;box-shadow:0 2px 5px #1f2a2640;box-sizing:border-box}
+.bb .ic svg{width:19px;height:19px}
+.bb .nm{display:none;position:absolute;left:50%;bottom:calc(100% + 6px);translate:-50% 0;padding:5px 10px;border-radius:8px;white-space:nowrap;
+  font:600 13px/1.2 "Noto Sans TC","Microsoft JhengHei",sans-serif;color:#24433a;background:#fffcf2;border:1px solid #9fb3a6;box-shadow:0 3px 8px #1f2a2633}
+.bb .nm::after{content:'';position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#fffcf2}
+.bb.open{z-index:2}.bb.open .nm{display:block}.bb.open .ic{transform:scale(1.15)}
+.bb-layer.night .bb .ic{border-color:#24332e}.bb-layer.night .bb .nm{background:#24332e;color:#f4efe2;border-color:#5e7a6e}.bb-layer.night .bb .nm::after{border-top-color:#24332e}
 </style>
 </head>
 <body>
@@ -27,7 +45,10 @@ html,body{margin:0;height:100%;background:#f6f3e9;overflow:hidden;font:14px/1.4 
 <div class="haze" id="haze"></div>
 <div class="bar"><div><b>淡江大學</b><small id="wx">淡水</small></div></div>
 <div class="loading" id="loading" role="status">正在搭建校園…</div>
-<button id="home" type="button" title="回到全校" aria-label="回到全校"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.2"/></svg></button>
+<button id="compass" class="fab" type="button" title="轉回正北" aria-label="轉回正北"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l4.2 9H7.8z" fill="#c4553f"/><path d="M12 21l-4.2-9h8.4z" fill="#a9b2a4"/></svg></span></button>
+<button id="locate" class="fab" type="button" title="我的位置" aria-label="我的位置"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button>
+<button id="mode" class="fab" type="button" data-m="3d" title="視角：3D 立體（點一下切換）" aria-label="視角：3D 立體（點一下切換）"><span data-v="2d">2D</span><span data-v="3d">3D</span></button>
+<div id="toast" role="status" hidden></div>
 <!--BLOCKS-->
 </body>
 </html>
