@@ -111,13 +111,17 @@ function kenanSteps() {
 // faces the path (推定).
 function globalVillage() {
   const c = [-127.1, 209.1], f = [-.56, -.83], u = [-f[1], f[0]], STEEL = '#c6ccd0';
-  const P = (a, b, z = 0) => [c[0] + u[0] * a + f[0] * b, c[1] + u[1] * a + f[1] * b, z];
+  // the layout the user set on the development page: 0.7 along the south-west / north-east line, 1.4 across it; the pieces
+  // move apart or together that way, each keeping its own shape
+  const SQ = ([x, y, z]) => { const dx = x - c[0], dy = y - c[1], l = (dx + dy) * Math.SQRT1_2 * .7, w = (dy - dx) * Math.SQRT1_2 * 1.4;
+    return [c[0] + (l - w) * Math.SQRT1_2, c[1] + (l + w) * Math.SQRT1_2, z]; };
+  const P = (a, b, z = 0) => SQ([c[0] + u[0] * a + f[0] * b, c[1] + u[1] * a + f[1] * b, z]);
   return obj(polygon(c[0], c[1], 8, 12), 3.8, () => {
     let s = '';
-    for (let k = 0; k < 18; k++) { const t = k / 18 * Math.PI * 2, r = 5.5 + Math.sin(t * 3) * .9; s += ball([c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r, .35], .6, soft('#9fb54e'), .2); }   // the hedges
+    for (let k = 0; k < 18; k++) { const t = k / 18 * Math.PI * 2, r = 5.5 + Math.sin(t * 3) * .9; s += ball(SQ([c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r, .35]), .6, soft('#9fb54e'), .2); }   // the hedges
     for (const [x, y] of [[-2, 1], [1.5, -.5], [0, 2.5], [3, 2], [-3.5, -1.5]]) s += ball(P(x, y, .3), .5, soft('#5f8f45'), .2);
     for (const [x, y, w, h] of [[-2.6, .4, .9, 2.6], [-1.2, -.6, .7, 3.4], [.4, .6, 1.1, 2.2], [1.9, -.3, .7, 3.0], [3.2, .8, .8, 2.4]]) {   // the slabs
-      const q = [c[0] + u[0] * x + f[0] * y, c[1] + u[1] * x + f[1] * y];
+      const q = SQ([c[0] + u[0] * x + f[0] * y, c[1] + u[1] * x + f[1] * y, 0]);
       s += solid(ccw([[q[0] - u[0] * w / 2 - f[0] * .1, q[1] - u[1] * w / 2 - f[1] * .1], [q[0] + u[0] * w / 2 - f[0] * .1, q[1] + u[1] * w / 2 - f[1] * .1], [q[0] + u[0] * w / 2 + f[0] * .1, q[1] + u[1] * w / 2 + f[1] * .1], [q[0] - u[0] * w / 2 + f[0] * .1, q[1] - u[1] * w / 2 + f[1] * .1]]), 0, h, STEEL, '#dfe3e5');
     }
     for (const [x, y, r] of [[-.3, 1.8, .55], [2.6, 1.6, .45]]) {   // the rings

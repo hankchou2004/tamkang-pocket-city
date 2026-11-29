@@ -42,13 +42,46 @@ function wing(id) {
   return obj(ccw(b.ring), part.z1, () => part.svg());
 }
 
-/* 行政大樓 (OSM w235418117): two palace halls, north and south, joined by a short covered link, all in the same
-   red-wall, green-tile style (Commons photos). OSM tags 3 levels; the photographed front is single-storey and is
-   drawn that way. Sub-volumes are read off the OSM outline. */
+/* 行政大樓 (OSM w235418117; four pictures the user supplied: an aerial view, Street View of the front (2025, twice) and of
+   the back): two halls joined by a short covered link. The north hall, on the road, is white and modern: a stone ground
+   floor, a second floor set back behind a long terrace with white balustrades, a third floor over the middle only under
+   a white cornice carved in a Chinese pattern, solar panels on the flat roof; a grand double stair climbs from the road
+   to the terrace in two flights over a white lattice panel. The south hall, toward 宮燈大道, keeps the 宮燈 style: red
+   walls and columns under a grey tiled roof, pines in front. Heights, the set-backs and the stair's size are read from
+   the photos. */
+function adminFront(c, ax, L, W, fwd) {   // fwd: the unit vector toward the road (its front)
+  const n = fwd, P = (s, t) => [c[0] + ax[0] * s + n[0] * t, c[1] + ax[1] * s + n[1] * t];
+  const box = (s0, s1, t0, t1) => ccw([P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)]);
+  const WH = '#f1efe8', WH_TOP = '#dcd9d0', F = 3.6, ST = { facade: 'office', wall: WH, top: WH_TOP, shop: 'none', floor: F, bay: 3.2, glass: ['#5f6d72', '#6a787d'], frame: '#e2dfd7', trim: '#f6f5f1' };
+  const fp = box(-L / 2, L / 2, -W / 2, W / 2 + 6);
+  return { fp, z1: 3 * F + 1.5, svg: () => {
+    let s = block(box(-L / 2, L / 2, -W / 2, W / 2), 0, F, { ...ST, wall: '#e4e1d8' }).draw();                     // ground floor
+    s += solid(box(-L / 2 - .3, L / 2 + .3, -W / 2 - .3, W / 2 + .3), F, F + .35, WH, WH_TOP);                       // the terrace slab
+    for (const [a, b] of [[P(-L / 2, W / 2 + .2), P(L / 2, W / 2 + .2)], [P(-L / 2, W / 2 + .2), P(-L / 2, -W / 2)], [P(L / 2, W / 2 + .2), P(L / 2, -W / 2)]]) s += rail([...a, 0], [...b, 0], F + .35, F + 1.3, '#f4f3ee');
+    s += block(box(-L / 2 + .5, L / 2 - .5, -W / 2, W / 2 - 3), F + .35, 2 * F + .35, ST).draw();                    // second floor, set back
+    s += solid(box(-L / 2 + .2, L / 2 - .2, -W / 2 - .2, W / 2 - 2.7), 2 * F + .35, 2 * F + .75, WH, WH_TOP);
+    for (const sg of [-1, 1]) s += rail([...P(sg * (L / 2 - .3), W / 2 - 2.9), 0], [...P(sg * L * .23, W / 2 - 2.9), 0], 2 * F + .75, 2 * F + 1.6, '#f4f3ee');   // the wings' roof terraces
+    s += block(box(-L * .23, L * .23, -W / 2 + 1, W / 2 - 3.6), 2 * F + .75, 3 * F + .4, ST).draw();                 // third floor, the middle only
+    s += solid(box(-L * .23 - .5, L * .23 + .5, -W / 2 + .5, W / 2 - 3.1), 3 * F + .4, 3 * F + 1.2, WH, WH_TOP);   // the carved cornice
+    for (let k = -L * .23; k <= L * .23 + .01; k += 1.2) s += solid(box(k - .15, k + .15, W / 2 - 3.2, W / 2 - 3.0), 3 * F - .1, 3 * F + .4, '#e6e3db', '#e6e3db');
+    s += solarArray(P(0, -2.5), ax, L * .4, 4, 3 * F + 1.2);
+    // the grand double stair: a landing over a lattice panel, two flights down to the road
+    s += solid(box(-3.2, 3.2, W / 2 + .3, W / 2 + 3.4), 0, F + .35, WH, WH_TOP);
+    s += shape([[...P(2.6, W / 2 + 3.42), .4], [...P(-2.6, W / 2 + 3.42), .4], [...P(-2.6, W / 2 + 3.42), F - .1], [...P(2.6, W / 2 + 3.42), F - .1]], '#dedbd2', .2);   // the lattice
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 10; j++) s += shape([[...P(-2.4 + j * .5 + .1, W / 2 + 3.44), .6 + i * .5], [...P(-2.4 + j * .5 + .35, W / 2 + 3.44), .6 + i * .5], [...P(-2.4 + j * .5 + .35, W / 2 + 3.44), .85 + i * .5], [...P(-2.4 + j * .5 + .1, W / 2 + 3.44), .85 + i * .5]], '#b9b6ad', 0);
+    for (const sg of [-1, 1]) {
+      const N = 12;
+      for (let k = 0; k < N; k++) { const s0 = sg * (3.2 + (N - 1 - k) * .45), s1 = s0 + sg * .45, z = (k + 1) * (F + .35) / N;
+        s += solid(box(Math.min(s0, s1), Math.max(s0, s1), W / 2 + 1.4, W / 2 + 3.4), 0, z, '#e9e7e0', '#d6d3cb'); }
+      s += rail([...P(sg * 3.2, W / 2 + 3.4), F + .35], [...P(sg * (3.2 + N * .45), W / 2 + 3.4), 0], 0, .95, '#f4f3ee');
+    }
+    return s;
+  } };
+}
 function adminBuilding() {
   const b = findBuilding('w235418117'); if (!b) return null;
   const AX = gdAx([1, 0]), AY = gdAx([0, 1]);
-  const north = palaceHall(gd([56.25, 74.25]), AX, 40.1, 15.4, { veranda: 2.0 });
+  const north = adminFront(gd([56.25, 74.25]), AX, 40.1, 15.4, AY);
   const south = palaceHall(gd([55.85, 55.8]), AX, 32.7, 14.4, { veranda: 2.0 });
   const linkC = gd([55.9, 64.9]), link = frame(linkC, AY, 4.2, 11.6);
   const linkPart = { fp: link.ring, z1: 6.5, svg: () =>
@@ -58,17 +91,16 @@ function adminBuilding() {
   return obj(ccw(b.ring), north.z1, () => planOrder([south, linkPart, north].map(p => ({ fp: p.fp, z1: p.z1, svg: p.svg() }))));
 }
 
-/* 覺軒 (OSM w294124216): the hall of the Chinese garden, rebuilt from former 宮燈教室 rooms with tall glazed doors;
-   淡江時報 528期 calls it 仿上海豫園. Walls follow the OSM outline; one 歇山 roof over its oriented box. */
+/* 覺軒會館 (OSM w294124216, named so there; the user's marked map and a 2025 Street View screenshot): the garden's café, a
+   one-storey house of white walls, wooden doors and windows, under a grey tiled hipped roof. 淡江時報 528期 calls the
+   garden 仿上海豫園. Walls follow the OSM outline; the roof over its oriented box. */
 function chuehHsuan() {
   const b = findBuilding('w294124216'); if (!b) return null;
-  const ring = ccw(b.ring), { c, ax, L, W } = b.obb, tp = Math.tan(30 * Math.PI / 180), wallTop = 4.4;
-  const Wg = W * .45, Lg = L - (W - Wg), zg = wallTop + (W - Wg) / 2 * tp;
+  const ring = ccw(b.ring), { c, ax, L, W } = b.obb, wallTop = 3.4, tp = Math.tan(26 * Math.PI / 180);
   return obj(ring, wallTop + W / 2 * tp, () =>
-    block(ring, 0, .45, { facade: 'plain', wall: PLINTH, top: PLINTH_TOP, shop: 'none' }).draw() +
-    block(ring, .45, wallTop, { facade: 'temple', wall: RED_WALL, top: RED_WALL, shop: 'none', bay: 2.6, floor: 3.9 }).draw() +
-    roofOver({ c, ax, L: L - 1, W: W - 1 }, wallTop, { roof: 'hipped', pitch: 30, roofColour: ROOF, roofTex: 'kawara', eaves: 1.0, ridgeCap: .3 })() +
-    roofOver({ c, ax, L: Lg - 1, W: Wg }, zg - .3, { roof: 'gabled', pitch: 30, roofColour: ROOF, roofTex: 'kawara', eaves: .2, wall: GABLE, ridgeCap: .3 })());
+    block(ring, 0, .35, { facade: 'plain', wall: PLINTH, top: PLINTH_TOP, shop: 'none' }).draw() +
+    block(ring, .35, wallTop, { facade: 'stucco', wall: '#eeece6', top: '#d9d7d0', shop: 'none', floor: 3.05, bay: 2.6, glass: ['#6f6458'], frame: '#8a6a4a' }).draw() +
+    roofOver({ c, ax, L: L - 1, W: W - 1 }, wallTop, { roof: 'hipped', pitch: 26, roofColour: ROOF, roofTex: 'kawara', eaves: .8, ridgeCap: .3 })());
 }
 
 /* 白樓 (OSM w294123966): a street photo the user supplied (Google Street View, viewed only, not stored), taken from the
@@ -181,20 +213,35 @@ function jxCorridor() {
     return s + shape(atZ(toward(c, ring, .55), H + 1.0), ROOF, .4);
   });
 }
+const JX_POND = [-138.5, 108], JX_AX = [.7061, -.7081];
+const jxP = (sx, tx) => [JX_POND[0] + JX_AX[0] * sx - JX_AX[1] * tx, JX_POND[1] + JX_AX[1] * sx + JX_AX[0] * tx];
+const JX_OUTLINE = Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2, r = 1 + .18 * Math.sin(a * 3 + 1); return jxP(Math.cos(a) * 6.5 * r, Math.sin(a) * 3.8 * r); });
+// where a spot lands when the pond (part 覺軒花園#1) has been moved, turned or stretched on the development page
+// (work/places.json): the rocks round it and the pines and boulders by it follow it there, keeping their own shape
+function jxFollowPond(p) {
+  const m = (typeof PLACE_EDITS !== 'undefined' && PLACE_EDITS && PLACE_EDITS.moves && PLACE_EDITS.moves['覺軒花園#1']) || null;
+  if (!m) return p;
+  const c = JX_POND, ang = -1.2566370614359181, s = m.s || 1, kl = s * (m.sl || 1), kw = s * (m.sw || 1);   // ang: the pond part's own long side
+  const ca = Math.cos(ang), sa = Math.sin(ang), a = (m.rot || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const u0 = p[0] - c[0], v0 = p[1] - c[1], l = (u0 * ca + v0 * sa) * kl, w = (-u0 * sa + v0 * ca) * kw, u = l * ca - w * sa, v = l * sa + w * ca;
+  return [c[0] + u * cs - v * sn + (m.dx || 0), c[1] + u * sn + v * cs + (m.dy || 0)];
+}
+// the pond alone (its outline stays the old part's, so earlier moves of it still apply)
 function jxGardenBits() {
-  const pond = [-138.5, 108], ax = [.7061, -.7081];   // in 覺軒花園's outline (OSM), north of the hall
-  const P = (s, t) => [pond[0] + ax[0] * s - ax[1] * t, pond[1] + ax[1] * s + ax[0] * t];
-  const outline = Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2, r = 1 + .18 * Math.sin(a * 3 + 1); return P(Math.cos(a) * 6.5 * r, Math.sin(a) * 3.8 * r); });
-  return obj(polygon(pond[0], pond[1], 9, 10), 3, () => {
-    let s = shape(atZ(ccw(outline), .12), '#6f9a94', .4);   // the pond
-    outline.forEach((p, i) => { if (i % 2 === 0) s += boulder(p, ax, 1.3, 1.0, .6 + (i % 3) * .2, '#9c978c', i + 3); });
-    for (const [sx, tx, k] of [[-11, -4, 1], [9, 5, 2], [-4, 8, 3]]) s += boulder(P(sx, tx), ax, 2.6, 1.8, 1.4, '#ecebe6', k + 11);   // white boulders
-    for (const [sx, tx] of [[-8, 6], [6, -6], [12, 1]]) {   // cloud-pruned pines
-      const q = P(sx, tx); s += stick([q[0], q[1], 0], [q[0], q[1], 2.6], .12, '#7a5f4a');
+  return obj(polygon(JX_POND[0], JX_POND[1], 9, 10), .3, () => shape(atZ(ccw(JX_OUTLINE), .12), '#6f9a94', .4));
+}
+// the rocks round the pond, the white boulders and the cloud-pruned pines: each its own part, to move one by one
+function jxGardenPieces() {
+  const out = [];
+  JX_OUTLINE.forEach((p0, i) => { if (i % 2) return; const p = jxFollowPond(p0);
+    out.push(obj(polygon(p[0], p[1], .8, 8), 1.2, () => boulder(p, JX_AX, 1.3, 1.0, .6 + (i % 3) * .2, '#9c978c', i + 3))); });
+  for (const [sx, tx, k] of [[-11, -4, 1], [9, 5, 2], [-4, 8, 3]]) { const p = jxFollowPond(jxP(sx, tx));
+    out.push(obj(polygon(p[0], p[1], 1.5, 8), 1.5, () => boulder(p, JX_AX, 2.6, 1.8, 1.4, '#ecebe6', k + 11))); }
+  for (const [sx, tx] of [[-8, 6], [6, -6], [12, 1]]) { const q = jxFollowPond(jxP(sx, tx));
+    out.push(obj(polygon(q[0], q[1], 1.3, 8), 3.4, () => { let s = stick([q[0], q[1], 0], [q[0], q[1], 2.6], .12, '#7a5f4a');
       for (const [dz, r, o] of [[1.4, .8, .6], [2.1, .7, -.5], [2.8, .6, 0]]) s += ball([q[0] + o * .5, q[1] - o * .3, dz], r, soft('#3f6b45'), .3);
-    }
-    return s;
-  });
+      return s; })); }
+  return out;
 }
 function jxMoonGateWall() {
   const c = [-157.5, 84], f = [.7081, .7061], u = [-f[1], f[0]], L = 12, H = 3.0;
@@ -209,13 +256,104 @@ function jxMoonGateWall() {
   });
 }
 
+// the cloud walls (雲牆, 豫園-style) round 覺軒花園: Street View screenshots from its two entrances (2025) show them red, their
+// tops a wavy band of grey tiles rising and dipping, a round moon gate rimmed in white at entrance 2, a plain opening at entrance 1. The user's marked map sets the
+// garden: from 覺軒會館 north to the 宮燈 wing, west past the small building; entrance 1 on the east side, entrance 2 on
+// the west. The walls' lines follow that map (推定). cloudWall(a, b, gate): a wall from a to b, a moon gate at `gate`
+// (0..1 along it) or none.
+function cloudWall(a, b, gate = null, moon = true) {   // moon: a round moon gate with a white rim, else a plain opening
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], N = Math.max(48, Math.round(L / .1));
+  const P = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], top = t => 2.75 + .4 * Math.sin(t * L / 4 * Math.PI), gr = 1.0, gz = 1.12;
+  return obj(ccw([[...a], [...b], [b[0] + d[1] * .5, b[1] - d[0] * .5], [a[0] + d[1] * .5, a[1] - d[0] * .5]]), 3.4, () => {
+    let s = '';
+    for (let i = 0; i < N; i++) {
+      const t0 = i / N, t1 = (i + 1) / N, p = P(t0), q = P(t1);
+      const bottom = t => { if (gate == null) return 0; const off = (t - gate) * L;   // the wall's foot: up over the opening, following the gate's arc
+        return moon ? (Math.abs(off) < gr ? gz + Math.sqrt(gr * gr - off * off) : 0) : (Math.abs(off) < .75 ? 2.2 : 0); };
+      const mid = gate == null ? 99 : Math.abs(((t0 + t1) / 2 - gate) * L);
+      const z0 = bottom(t0), z1 = bottom(t1);
+      s += shape([[...p, z0], [...q, z1], [...q, top(t1)], [...p, top(t0)]], RED_WALL, 0) + stick([...p, top(t0) + .1], [...q, top(t1) + .1], .16, ROOF);
+      if (moon && mid < gr) {   // below the moon gate's round: the wall up to the circle's lower arc
+        const low = t => { const off = (t - gate) * L; return Math.abs(off) < gr ? gz - Math.sqrt(gr * gr - off * off) : 0; };
+        s += shape([[...p, 0], [...q, 0], [...q, low(t1)], [...p, low(t0)]], RED_WALL, 0);
+      }
+    }
+    s += line([[...a, 0], [...b, 0]]) + line([[...a, 0], [...a, top(0)]]) + line([[...b, 0], [...b, top(1)]]);
+    if (gate != null && moon) {   // the white rim: a flat ring on both faces, flush with the wall, joined through the opening
+      const g = P(gate), M = 48, nn = [-d[1], d[0]];
+      const ring = (r, o) => Array.from({ length: M }, (_, i) => { const an = i / M * Math.PI * 2; return [g[0] + d[0] * Math.cos(an) * r + nn[0] * o, g[1] + d[1] * Math.cos(an) * r + nn[1] * o, gz + Math.sin(an) * r]; });
+      for (const o of [.03, -.03]) { const I = ring(gr, o), O = ring(gr + .2, o); for (let i = 0; i < M; i++) s += face([I[i], I[(i + 1) % M], O[(i + 1) % M], O[i]], '#efe6d6'); }
+      s += loft(ring(gr, .03), ring(gr, -.03), '#e4dccb');
+    }
+    return s;
+  });
+}
+const JX_WALL = { a: [-138.9, 83.0], b: [-122.5, 99.5], c: [-150.7, 122.1], d: [-169.0, 111.8] };
+// entrance 1 (east) is a plain opening; only entrance 2 (west) is a moon gate (the user's note)
+const jxWalls = () => [cloudWall(JX_WALL.a, JX_WALL.b, .595, false),   // entrance 1 where the path crosses (OSM)
+  cloudWall(JX_WALL.c, JX_WALL.d, .35, true), cloudWall(JX_WALL.d, JX_WALL.a)];
+
+
+// the round fountain bowl and the vine pergola by the pond west of 校史館 (a 2025 Street View screenshot, 校史館外水池建築;
+// the user's mark 3, where OSM draws a thin roof w295320083): a wide white bowl with a blue key-pattern band round its
+// rim and water lilies in it, on a ring of gravel edged with stones; a white steel pergola under vines beside it.
+const GD_BOWL = 'w295320083';
+function gdBowl() {
+  const b = findBuilding(GD_BOWL); if (!b) return null;
+  const { c, ax } = b.obb, n = [-ax[1], ax[0]];
+  return obj(ccw(b.ring), 2.8, () => {
+    let s = shape(atZ(polygon(c[0], c[1], 3.4, 18), .05), '#d9d3c4', .3);
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; s += ball([c[0] + Math.cos(a) * 3.4, c[1] + Math.sin(a) * 3.4, .1], .25, soft('#bdb6a8'), .1); }
+    s += loft(atZ(polygon(c[0], c[1], 1.2, 20), .1), atZ(polygon(c[0], c[1], 2.5, 20), .9), nn => tone(nn, soft('#f1efe8')));
+    s += loft(atZ(polygon(c[0], c[1], 2.52, 20), .62), atZ(polygon(c[0], c[1], 2.52, 20), .8), nn => tone(nn, soft('#3d5f8f')));   // the key band
+    s += shape(atZ(polygon(c[0], c[1], 2.35, 20), .85), '#6f8f7a', .3);
+    const pc = [c[0] + n[0] * 6, c[1] + n[1] * 6];   // the pergola (on the far side from 校史館)
+    for (const sa of [-4, 0, 4]) for (const tb of [-1, 1]) { const q = [pc[0] + ax[0] * sa + n[0] * tb, pc[1] + ax[1] * sa + n[1] * tb]; s += stick([...q, 0], [...q, 2.4], .05, '#ecebe6'); }
+    for (const sa of [-3, -1, 1, 3]) s += ball([pc[0] + ax[0] * sa, pc[1] + ax[1] * sa, 2.6], .9, soft('#5f8a4c'), .3);
+    return s;
+  });
+}
+
+// the small red hall on the lawn south of the 宮燈 halls (a 2025 Street View screenshot, 紅色建築物; the user's mark 2,
+// OSM building w294124857):
+// red walls, a small window and a meter box on its end, a grey tiled gable roof with a dark ridge, among trees.
+const GD_REDHALL = 'w294124857';
+function gdRedHall() {
+  const b = findBuilding(GD_REDHALL); if (!b) return null;
+  const { c, ax, L, W } = b.obb, h = 3.0, ring = ccw(b.ring);
+  return obj(ring, h + 2, () => block(ring, 0, h, { facade: 'plain', wall: RED_WALL, top: RED_WALL, shop: 'none' }).draw() +
+    roofOver({ c, ax, L, W }, h, { roof: 'gabled', pitch: 28, roofColour: ROOF, roofTex: 'kawara', eaves: .5, wall: RED_WALL })());
+}
+
+// the open pavilion in 覺軒花園 (OSM building w971535313, drawn white by the map before; a 2025 Street View screenshot the
+// user supplied): no walls, red columns round a stone floor, red railings with bench seats between them, a grey tiled
+// hipped roof with round-tile eaves, a rockery behind it. Height and column spacing read from the screenshot.
+const JX_PAVILION = 'w971535313';
+function jxPavilion() {
+  const b = findBuilding(JX_PAVILION); if (!b) return null;
+  const ring = ccw(b.ring), { c, ax, L, W } = b.obb, H = 2.9;
+  return obj(ring, H + 2.2, () => {
+    let s = solid(ring, 0, .35, PLINTH, PLINTH_TOP);
+    const inner = toward(c, ring, .88), P = frame(c, ax, L * .88, W * .88).P;
+    for (const [u, v] of [[-.5, -.5], [0, -.5], [.5, -.5], [.5, .5], [0, .5], [-.5, .5], [-.5, 0], [.5, 0]]) { const q = P(u * L * .88, v * W * .88); s += stick([q[0], q[1], .35], [q[0], q[1], H], .13, COLUMN); }
+    for (let i = 0; i < inner.length; i++) s += rail([...inner[i], 0], [...inner[(i + 1) % inner.length], 0], .35, .9, COLUMN);
+    s += solid(toward(c, ring, 1.05), H, H + .25, BEAM, BEAM);
+    s += roofOver({ c, ax, L: L + .8, W: W + .8 }, H + .25, { roof: 'hipped', pitch: 30, roofColour: ROOF, roofTex: 'kawara', eaves: .6, ridgeCap: .3 })();
+    return s;
+  });
+}
+
 LANDMARKS.push(
   ...['w235418120', 'w235418122', 'w235418126', 'w235418131', 'w964275336', 'w964276465'].map(id => ({ name: '宮燈教室 ' + id, ids: [id], build: () => wing(id) })),
   { name: '行政大樓', ids: ['w235418117'], build: adminBuilding },
-  { name: '覺軒', ids: ['w294124216'], build: chuehHsuan },
-  { name: '覺軒花園', ids: [JX_CORRIDOR], build: () => [jxCorridor(), jxGardenBits(), jxMoonGateWall()].filter(Boolean) },
+  { name: '覺軒會館', ids: ['w294124216'], build: chuehHsuan },
+  { name: '覺軒花園', ids: [JX_CORRIDOR], build: () => [jxCorridor(), jxGardenBits(), ...jxWalls(), ...jxGardenPieces()].filter(Boolean) },   // the order keeps the parts' keys (#0 corridor, #1 pond, #2-#4 walls)
+  { name: '覺軒花園亭', ids: [JX_PAVILION], build: jxPavilion },
+  { name: '噴水缽與花架', ids: [GD_BOWL], build: gdBowl },
+  { name: '紅牆小屋', ids: [GD_REDHALL], build: gdRedHall },
   { name: '白樓', ids: ['w294123966'], build: whiteHall },
-  ...['w294617132', 'w295320454', 'w295320455'].map(id => ({ name: '亭 ' + id, ids: [id], build: () => pavilion(id) })),
+  // the three pavilions, each its own entry (with one name they were one, and a tap on any went to 先覺亭)
+  ...[['w295320454', '先覺亭'], ['w295320455', '涼亭（覺軒旁）'], ['w294617132', '涼亭（宮燈教室間）']].map(([id, name]) => ({ name, ids: [id], build: () => pavilion(id) })),
   { name: '宮燈大道 beds', ids: [], build: () => findBeds().map((r, i) => bed(r, i)) },
   { name: '宮燈大道 lanterns', ids: [], build: () => LANTERN_AT().map(palaceLantern) },
 );

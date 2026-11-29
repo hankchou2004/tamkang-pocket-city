@@ -144,11 +144,14 @@ function obbOf(ring) {
   return { c: best.c, ax: best.ax, L: best.L, W: best.W, fill: best.A ? areaOf(ring) / best.A : 1 };
 }
 // trees of the plot (scene.json; the map tiles have no single trees), coloured for the season
+const treeMove = i => (typeof EDITS !== 'undefined' && EDITS.moves && EDITS.moves['tree:' + i]) || {};
 function treeRule(species) { const T = CITY.trees || {}; for (const r of T.rules || []) if (r.match && new RegExp(r.match, 'i').test(species)) return r; return null; }
 function buildTrees(season) {
   const T = CITY.trees || {}, def = T.default || {};
   for (const [i, tr] of (SCENE.trees || []).entries()) {
-    const [x, y, si, extra] = tr, species = extra || (si >= 0 ? SCENE.species[si] : '') || '';
+    const tm = treeMove(i); if (tm.hide) continue;
+    if (!inPoly([tr[0], tr[1]], CAMPUS)) continue;   // off the campus: no trees for now (the user)   // moved or removed on the development page ('tree:<i>' in the moves)
+    const x = tr[0] + (tm.dx || 0), y = tr[1] + (tm.dy || 0), [, , si, extra] = tr, species = extra || (si >= 0 ? SCENE.species[si] : '') || '';
     if (typeof TREE_CLEAR !== 'undefined' && TREE_CLEAR.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) < r)) continue;   // a landmark's open ground
     const rule = treeRule(species); let look = { ...def };
     if (rule && rule.mix) { const tot = rule.mix.reduce((s, m) => s + (m.share || 1), 0); let h = hashStr('t' + i) % 1000 / 1000 * tot; for (const m of rule.mix) { h -= m.share || 1; if (h <= 0) { look = { ...look, ...m }; break; } } }
@@ -168,13 +171,14 @@ function solidBox(fp, z0, z1, col) { loft(atZ(fp, z0), atZ(fp, z1), col); shape(
 function lampPost(x, y) { const h = LAMP.height || 6; stick([x, y, 0], [x, y, h], .08, LAMP.colour || '#6c716e'); ball([x, y, h + .1], .3, '#fff3c4'); lightPool(x, y, 5, '#ffcf7a', .45); }
 function buildFurniture() {
   for (const f of SCENE.furniture || []) {
+    if (!inPoly([f.x, f.y], CAMPUS)) continue;   // off the campus: no street furniture for now (the user)
     if (f.k === 'bench') { shape(atZ(rect(f.x, f.y, 1.6, .5), .45), '#9b795d', .4); stick([f.x - .7, f.y, 0], [f.x - .7, f.y, .45], .05, '#6c716e'); stick([f.x + .7, f.y, 0], [f.x + .7, f.y, .45], .05, '#6c716e'); }
     else if (f.k === 'bus_stop' && !(typeof HANDMADE_STOPS !== 'undefined' && HANDMADE_STOPS.some(q => Math.hypot(q[0] - f.x, q[1] - f.y) < 8))) { solidBox(rect(f.x, f.y, 3, 1.4), 2.5, 2.7, '#c9ccc7'); stick([f.x - 1.3, f.y, 0], [f.x - 1.3, f.y, 2.5], .05, '#6c716e'); stick([f.x + 1.3, f.y, 0], [f.x + 1.3, f.y, 2.5], .05, '#6c716e'); }
   }
   if (LAMP.auto !== false) for (const c of SCENE.centerlines || []) { const p = c.p; let carry = 0, side = 1;
     for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
       for (let s = 30 - carry; s < L; s += 30) { side = -side; const x = a[0] + ux * s - uy * 6 * side, y = a[1] + uy * s + ux * 6 * side;
-        if (Math.abs(x) > HALF - 2 || Math.abs(y) > HALF - 2) continue; lampPost(x, y); } carry = (carry + L) % 30; } }
+        if (Math.abs(x) > HALF - 2 || Math.abs(y) > HALF - 2 || !inPoly([x, y], CAMPUS)) continue; lampPost(x, y); } carry = (carry + L) % 30; } }
   if (typeof LANTERN_AT === 'function') for (const [x, y] of LANTERN_AT()) lightPool(x, y, 3.6, '#ffe7a8', .5);
 }
 
@@ -267,17 +271,17 @@ const GLASS_MAT = new THREE.ShaderMaterial({ uniforms: { uNight: U.uNight }, tra
 const WORLD = new THREE.Scene(), SOLIDS = [];
 let triangles = 0;
 // whatever is in the collector becomes meshes in the world, then the collector is emptied
-function flush() {
+function flush(parent = WORLD) {
   drawAtlas();
   const F = (a, n) => new THREE.Float32BufferAttribute(a, n);
   const solid = (G, wall) => { if (!G.p.length) return; const g = new THREE.BufferGeometry(), n = G.p.length / 3;
     g.setAttribute('position', F(G.p, 3)); g.setAttribute('normal', F(G.n, 3)); g.setAttribute('aCol', F(G.c, 3));
     g.setAttribute('aLit', wall ? F(new Float32Array(n), 1) : F(G.lit, 1));
     g.setAttribute('aTile', wall ? F(G.tile, 1) : F(new Float32Array(n).fill(-1), 1)); g.setAttribute('aUv', wall ? F(G.uv, 2) : F(new Float32Array(n * 2), 2));
-    const m = new THREE.Mesh(g, MAT); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; WORLD.add(m); SOLIDS.push(m); triangles += n / 3; };
+    const m = new THREE.Mesh(g, MAT); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; parent.add(m); SOLIDS.push(m); triangles += n / 3; };
   solid(GEO.flat, false); solid(GEO.wall, true);
-  if (GEO.ink.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', F(GEO.ink.p, 3)); g.setAttribute('aCol', F(GEO.ink.c, 3)); const l = new THREE.LineSegments(g, INK_MAT); l.frustumCulled = false; WORLD.add(l); }
-  if (GEO.glass.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', F(GEO.glass.p, 3)); g.setAttribute('aCol', F(GEO.glass.c, 4)); const m = new THREE.Mesh(g, GLASS_MAT); m.frustumCulled = false; m.renderOrder = 2; WORLD.add(m); }
+  if (GEO.ink.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', F(GEO.ink.p, 3)); g.setAttribute('aCol', F(GEO.ink.c, 3)); const l = new THREE.LineSegments(g, INK_MAT); l.frustumCulled = false; parent.add(l); }
+  if (GEO.glass.p.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', F(GEO.glass.p, 3)); g.setAttribute('aCol', F(GEO.glass.c, 4)); const m = new THREE.Mesh(g, GLASS_MAT); m.frustumCulled = false; m.renderOrder = 2; parent.add(m); }
   geoReset();
   shadowsDirty = true;
 }
@@ -323,46 +327,217 @@ function buildGlows() {
   GLOWS.forEach((g, i) => { m.makeScale(g.r, g.r, 1); m.setPosition(g.x, g.y, g.z + .15); glowMesh.setMatrixAt(i, m); });
   glowMesh.frustumCulled = false; glowMesh.renderOrder = 3; WORLD.add(glowMesh);
 }
-const MOVERS = [];
-let peds = null, heads = null, cars = null, umbs = null;
-function routeLen(p) { let L = 0; for (let i = 0; i < p.length - 1; i++) L += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); return L; }
-function at(p, s) { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= L || i === p.length - 2) { const t = L ? Math.min(1, s / L) : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])]; } s -= L; } return [p[0][0], p[0][1], 0]; }
-function buildMovers() {
-  const R = (SCENE.routes || []).filter(r => r.p && r.p.length > 1).map(r => ({ ...r, L: routeLen(r.p) })).filter(r => r.L > 8);
-  const pedR = R.filter(r => r.kind === 'ped'), carR = R.filter(r => r.kind === 'car');
-  const P = CITY.people || {}, V = CITY.vehicles || {}, nPed = phone ? 160 : 320, nCar = phone ? 16 : 30;
-  const rnd = (i, k) => (hashStr(i + ':' + k) % 10000) / 10000;
-  for (let i = 0; i < nPed && pedR.length; i++) { const r = pedR[Math.floor(rnd(i, 1) * pedR.length)]; MOVERS.push({ kind: 'ped', r, s: rnd(i, 2) * r.L, v: (1.0 + rnd(i, 3) * .5) * (rnd(i, 4) > .5 ? 1 : -1), off: (rnd(i, 5) - .5) * 2.4, col: pickOf(P.clothes || ['#3d4a5e'], 'p' + i), umb: pickOf(P.umbrellas || ['#2f3540'], 'u' + i), i }); }
-  for (let i = 0; i < nCar && carR.length; i++) { const r = carR[Math.floor(rnd(i, 6) * carR.length)]; const taxi = V.taxi && rnd(i, 7) < (V.taxi.share || 0);
-    MOVERS.push({ kind: 'car', r, s: rnd(i, 8) * r.L, v: (6 + rnd(i, 9) * 4) * (rnd(i, 10) > .5 ? 1 : -1), off: 0, col: taxi ? V.taxi.colours[0] : pickOf(V.colours || ['#c9ccd0'], 'c' + i), i }); }
-  const nP = MOVERS.filter(m => m.kind === 'ped').length, nC = MOVERS.filter(m => m.kind === 'car').length;
-  const withAttrs = g => { const n = g.attributes.position.count; g.setAttribute('aCol', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('aLit', new THREE.Float32BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aTile', new THREE.Float32BufferAttribute(new Float32Array(n).fill(-1), 1)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2)); return g; };
-  const body = withAttrs(new THREE.CylinderGeometry(.22, .26, 1.25, 6).rotateX(Math.PI / 2).translate(0, 0, .62));
-  const head = withAttrs(new THREE.IcosahedronGeometry(.15, 1).translate(0, 0, 1.42));
-  const carB = withAttrs(new THREE.BoxGeometry(4.2, 1.8, 1.0).translate(0, 0, .65)), cabin = withAttrs(new THREE.BoxGeometry(2.3, 1.6, .6).translate(-.2, 0, 1.45));
-  const umb = withAttrs(new THREE.ConeGeometry(.6, .3, 8).rotateX(Math.PI / 2).translate(0, 0, 2.05));
-  peds = new THREE.InstancedMesh(body, toon(), Math.max(1, nP)); heads = new THREE.InstancedMesh(head, toon(), Math.max(1, nP)); umbs = new THREE.InstancedMesh(umb, toon(), Math.max(1, nP));
-  cars = new THREE.InstancedMesh(mergeGeos([carB, cabin]), toon(), Math.max(1, nC));
-  let ip = 0, ic = 0; const c = new THREE.Color();
-  for (const m of MOVERS) { if (m.kind === 'ped') { m.k = ip++; peds.setColorAt(m.k, c.set(m.col)); heads.setColorAt(m.k, c.set('#e9c9a6')); umbs.setColorAt(m.k, c.set(m.umb)); } else { m.k = ic++; cars.setColorAt(m.k, c.set(m.col)); } }
-  for (const im of [peds, heads, umbs, cars]) { im.frustumCulled = false; im.receiveShadow = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; WORLD.add(im); }
-}
 function mergeGeos(gs) { const out = new THREE.BufferGeometry();
   for (const n of Object.keys(gs[0].attributes)) { const arrs = gs.map(g => (g.index ? g.toNonIndexed() : g).attributes[n].array); const f = new Float32Array(arrs.reduce((s, a) => s + a.length, 0)); let o = 0; for (const a of arrs) { f.set(a, o); o += a.length; } out.setAttribute(n, new THREE.BufferAttribute(f, gs[0].attributes[n].itemSize)); }
   return out; }
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Vp = new THREE.Vector3(), Vs = new THREE.Vector3(1, 1, 1), Zax = new THREE.Vector3(0, 0, 1), HID = new THREE.Vector3(0, 0, 0);
+/* ---------------- people and vehicles, run like a model railway ----------------
+   The roads and paths are the track: a graph built from the scene's routes (every vertex a node, joined where routes
+   meet). Every person, car and bus is always somewhere on it, with its own speed and its next stop: it goes there the
+   shortest way, waits, and sets off for the stop after. Nothing appears or vanishes.
+   Two kinds of timetable: fixed (a list of stops, round and round: 紅28 between its bay in 校車停車場 and the far end of
+   the road) and random (a car: a free stall in a car park or a road's end; a person: somewhere nearby on the paths).
+   Cars keep to car roads and use campus lanes only to reach a stall (a lane costs three times its length). A car park
+   moved on the development page is not followed (its stalls stay where they were built). */
+const AGENTS = [];
+let peds = null, heads = null, cars = null, umbs = null, buses = null;
+function routeLen(p) { let L = 0; for (let i = 0; i < p.length - 1; i++) L += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); return L; }
+function at(p, s) { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= L || i === p.length - 2) { const t = L ? Math.min(1, s / L) : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])]; } s -= L; } return [p[0][0], p[0][1], 0]; }
+// the track: kinds { routeKind: cost per metre }
+// on the campus or within 30 m of its edge: where the NPCs go (the user: none off the campus for now)
+function nearCampus(p) {
+  if (inPoly(p, CAMPUS)) return true;
+  for (let i = 0; i < CAMPUS.length; i++) { const a = CAMPUS[i], b = CAMPUS[(i + 1) % CAMPUS.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); if (Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t) < 30) return true; }
+  return false;
+}
+function trackGraph(kinds, extra = []) {
+  const G = { nodes: [], adj: [], comp: [], car: [] }, key = new Map();
+  const id = p => { const k = Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2); let i = key.get(k); if (i == null) { i = G.nodes.length; key.set(k, i); G.nodes.push([p[0], p[1]]); G.adj.push([]); G.car.push(false); } return i; };
+  for (const r of (SCENE.routes || []).concat(extra)) { const w = kinds[r.kind]; if (!w || !r.p || r.p.length < 2) continue;
+    for (let i = 0; i < r.p.length - 1; i++) { if (!nearCampus(r.p[i]) || !nearCampus(r.p[i + 1])) continue; const a = id(r.p[i]), b = id(r.p[i + 1]); if (a === b) continue;
+      const L = Math.hypot(G.nodes[a][0] - G.nodes[b][0], G.nodes[a][1] - G.nodes[b][1]); G.adj[a].push([b, L * w]); G.adj[b].push([a, L * w]);
+      if (r.kind === 'car' || r.kind === 'road') G.car[a] = G.car[b] = true; } }
+  G.deg0 = G.adj.map(e => e.length);
+  // the scene's routes meet mid-segment rather than at shared points: join them where segments cross, and where a route
+  // ends within 3 m of another (a 10 m grid keeps the search short)
+  const segs = []; G.adj.forEach((e, u) => { for (const [v, w] of e) if (u < v) segs.push([u, v, w / (Math.hypot(G.nodes[u][0] - G.nodes[v][0], G.nodes[u][1] - G.nodes[v][1]) || 1)]); });
+  const cell = new Map(), C = 10, put = (k, i) => { if (!cell.has(k)) cell.set(k, []); cell.get(k).push(i); };
+  segs.forEach(([u, v], i) => { const a = G.nodes[u], b = G.nodes[v];
+    for (let x = Math.floor(Math.min(a[0], b[0]) / C); x <= Math.floor(Math.max(a[0], b[0]) / C); x++) for (let y = Math.floor(Math.min(a[1], b[1]) / C); y <= Math.floor(Math.max(a[1], b[1]) / C); y++) put(x + ',' + y, i); });
+  const link = (q, ends, carSeg) => { const i = G.nodes.length; G.nodes.push(q); G.adj.push([]); G.car.push(carSeg);
+    for (const [n, k] of ends) { const L = Math.hypot(q[0] - G.nodes[n][0], q[1] - G.nodes[n][1]) * k; G.adj[i].push([n, L]); G.adj[n].push([i, L]); } return i; };
+  const done = new Set();
+  for (const list of cell.values()) for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
+    const i = list[x], j = list[y], kk = i < j ? i + ':' + j : j + ':' + i; if (done.has(kk)) continue; done.add(kk);
+    const [u1, v1, k1] = segs[i], [u2, v2, k2] = segs[j]; if (u1 === u2 || u1 === v2 || v1 === u2 || v1 === v2) continue;
+    const p = G.nodes[u1], r = [G.nodes[v1][0] - p[0], G.nodes[v1][1] - p[1]], q = G.nodes[u2], sv = [G.nodes[v2][0] - q[0], G.nodes[v2][1] - q[1]];
+    const den = r[0] * sv[1] - r[1] * sv[0]; if (Math.abs(den) < 1e-9) continue;
+    const t = ((q[0] - p[0]) * sv[1] - (q[1] - p[1]) * sv[0]) / den, w = ((q[0] - p[0]) * r[1] - (q[1] - p[1]) * r[0]) / den;
+    if (t <= 0 || t >= 1 || w <= 0 || w >= 1) continue;
+    link([p[0] + r[0] * t, p[1] + r[1] * t], [[u1, k1], [v1, k1], [u2, k2], [v2, k2]], G.car[u1] && G.car[v1]);
+  }
+  G.adj.forEach((e, u) => { if (e.length !== 1 || u >= segs.length * 2 + 1e9) return; const a = G.nodes[u];   // a route's loose end: on to the nearest segment
+    let best = null; const list = cell.get(Math.floor(a[0] / C) + ',' + Math.floor(a[1] / C)) || [];
+    for (const i of list) { const [s1, s2, k] = segs[i]; if (s1 === u || s2 === u) continue; const p = G.nodes[s1], b = G.nodes[s2], dx = b[0] - p[0], dy = b[1] - p[1], L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((a[0] - p[0]) * dx + (a[1] - p[1]) * dy) / L2)), c = [p[0] + dx * t, p[1] + dy * t], d = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      if (d < 3 && (!best || d < best.d)) best = { c, d, s1, s2, k }; }
+    if (best) link(best.c, [[best.s1, best.k], [best.s2, best.k], [u, 1]], false);
+  });
+  const size = [];
+  for (let s = 0; s < G.nodes.length; s++) if (G.comp[s] == null) { const st = [s], c = size.length; G.comp[s] = c; let n = 0;
+    while (st.length) { const u = st.pop(); n++; for (const [v] of G.adj[u]) if (G.comp[v] == null) { G.comp[v] = c; st.push(v); } } size.push(n); }
+  G.main = size.length ? size.indexOf(Math.max(...size)) : -1;
+  G.list = G.nodes.map((_, i) => i).filter(i => G.comp[i] === G.main);
+  return G;
+}
+function nearestNode(G, p, maxD = Infinity, carOnly = false) {
+  let best = -1, bd = maxD;
+  for (const i of G.list) { if (carOnly && !G.car[i]) continue; const q = G.nodes[i], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function spur(G, from, pts) {   // a short private track from node `from` through pts; returns its last node
+  let prev = from;
+  for (const p of pts) { const i = G.nodes.length; G.nodes.push([p[0], p[1]]); G.adj.push([]); G.car.push(false); G.comp.push(G.main);
+    const L = Math.hypot(p[0] - G.nodes[prev][0], p[1] - G.nodes[prev][1]); G.adj[prev].push([i, L]); G.adj[i].push([prev, L]); prev = i; }
+  return prev;
+}
+function shortest(G, s, t) {
+  if (s === t) return [s];
+  const n = G.nodes.length, d = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), h = [];
+  const push = x => { h.push(x); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
+  const pop = () => { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i;
+    if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
+  d[s] = 0; push([0, s]);
+  while (h.length) { const [du, u] = pop(); if (u === t) break; if (du > d[u]) continue;
+    for (const [v, w] of G.adj[u]) { const nd = du + w; if (nd < d[v]) { d[v] = nd; prev[v] = u; push([nd, v]); } } }
+  if (prev[t] < 0) return null;
+  const path = [t]; while (path[path.length - 1] !== s) path.push(prev[path[path.length - 1]]);
+  return path.reverse();
+}
+function applyNpc(a, cfg) {
+  if (!cfg) return;
+  if (cfg.v) a.v = +cfg.v;
+  if (cfg.mode === 'fixed' && cfg.stops && cfg.stops.length) { a.stops = cfg.stops.map(([x, y, d]) => ({ node: nearestNode(a.G, [x, y]), dwell: d ?? 10 })); a.si = 0; a.stall = null; }
+  else if (cfg.mode === 'random') a.stops = null;
+}
+function npcAt(g) { let best = null, bd = Infinity; for (const a of AGENTS) { if (a.x == null) continue; const d = Math.hypot(a.x - g[0], a.y - g[1]), r = a.kind === 'bus' ? 7 : a.kind === 'car' ? 4 : 2.5; if (d < r && d < bd) { bd = d; best = a; } } return best; }
+function npcInfo(a) { return { id: a.id, tag: a.tag, kind: a.kind, v: +a.v.toFixed(1), mode: a.stops ? 'fixed' : 'random', stops: a.stops ? a.stops.map(s => [+a.G.nodes[s.node][0].toFixed(1), +a.G.nodes[s.node][1].toFixed(1), s.dwell]) : [] }; }
+function buildMovers() {
+  const rnd = (i, k) => (hashStr(i + ':' + k) % 10000) / 10000;
+  const P = CITY.people || {}, V = CITY.vehicles || {}, nPed = 10, nCar = 10;   // few, each one an NPC to steer
+  // the tracks: cars on roads (campus lanes only as a way in), people on paths
+  const CG = trackGraph({ car: 1, road: 1 }, typeof CAR_ROADS !== 'undefined' ? CAR_ROADS : []), PG = trackGraph({ ped: 1, bike: 1 });   // cars on roads only (the user: none on the footpaths)
+  const ends = CG.list.filter(i => CG.car[i] && CG.deg0[i] === 1);   // a road's ends (before the joins): where a car turns round, "leaving town"
+  const stalls = [];
+  for (const sp of typeof PARK_SPOTS !== 'undefined' ? PARK_SPOTS : []) {
+    const k = nearestNode(CG, sp.p, 30); if (k < 0) continue;   // a stall no road comes near is left out
+    const back = sp.bus ? 9 : 5, entry = [sp.p[0] - sp.dir[0] * back, sp.p[1] - sp.dir[1] * back];
+    stalls.push({ ...sp, node: spur(CG, k, [entry, sp.p]), taken: false });
+  }
+  const carStalls = stalls.filter(s => !s.bus), red28 = stalls.find(s => s.bus === 'red28'), shuttleBay = stalls.find(s => s.bus === 'shuttle');
+  const mk = (kind, G, node, o) => { const a = { kind, G, node, path: null, seg: 0, f: 0, wait: 0, ...o }; AGENTS.push(a); return a; };
+  // people: anywhere on the paths, each walking to a spot nearby, then the next
+  if (PG.list.length) for (let i = 0; i < nPed; i++) mk('ped', PG, PG.list[Math.floor(rnd(i, 1) * PG.list.length)], { id: 'ped' + i, v: 1 + rnd(i, 3) * .5, off: (rnd(i, 5) - .5) * 1.6,
+    wait: rnd(i, 6) * 20, col: pickOf(P.clothes || ['#3d4a5e'], 'p' + i), umb: pickOf(P.umbrellas || ['#2f3540'], 'u' + i), i });
+  // cars: some start parked in a stall, the rest somewhere on the roads
+  const roadNodes = CG.list.filter(i => CG.car[i]);
+  for (let i = 0; i < nCar && roadNodes.length; i++) {
+    const st = i % 2 === 0 ? carStalls.filter(s => !s.taken)[Math.floor(rnd(i, 4) * carStalls.filter(s => !s.taken).length)] : null; if (st) st.taken = true;   // half start parked, in stalls all over
+    const taxi = V.taxi && rnd(i, 7) < (V.taxi.share || 0);
+    mk('car', CG, st ? st.node : roadNodes[Math.floor(rnd(i, 8) * roadNodes.length)], { id: 'car' + i, v: 6 + rnd(i, 9) * 4, stall: st, wait: st ? 20 + rnd(i, 2) * 120 : rnd(i, 3) * 8,
+      col: taxi ? V.taxi.colours[0] : CAR_PALETTE[i % CAR_PALETTE.length], i });
+  }
+  // 紅28: a fixed timetable, its bay (150 s to load) and the far end of the road (20 s), round and round
+  if (red28 && ends.length) { const near = ends.filter(e => Math.hypot(CG.nodes[e][0] - red28.p[0], CG.nodes[e][1] - red28.p[1]) < 400), pool = near.length ? near : ends;   // a road end near by, as if leaving for town
+    const far = pool.reduce((m, e) => Math.hypot(CG.nodes[e][0] - red28.p[0], CG.nodes[e][1] - red28.p[1]) < Math.hypot(CG.nodes[m][0] - red28.p[0], CG.nodes[m][1] - red28.p[1]) ? e : m);
+    mk('bus', CG, red28.node, { id: 'red28', livery: 'red28', v: 5, stops: [{ node: far, dwell: 20 }, { node: red28.node, dwell: 150, stall: red28 }], si: 0, stall: red28, wait: 60, col: '#f4f4f0' }); red28.taken = true; }
+  // the school shuttle: parked in its bay most of the time, now and then a round of the campus roads
+  if (shuttleBay && roadNodes.length) { shuttleBay.taken = true;
+    const far = roadNodes.reduce((m, e) => Math.hypot(CG.nodes[e][0] - shuttleBay.p[0], CG.nodes[e][1] - shuttleBay.p[1]) > Math.hypot(CG.nodes[m][0] - shuttleBay.p[0], CG.nodes[m][1] - shuttleBay.p[1]) ? e : m);
+    mk('bus', CG, shuttleBay.node, { id: 'shuttle', livery: 'shuttle', v: 5, stops: [{ node: far, dwell: 30 }, { node: shuttleBay.node, dwell: 600, stall: shuttleBay }], si: 0, stall: shuttleBay, wait: 300, col: '#ffffff' }); }
+  // each one's tag for the 2D view: p1… people, c1… cars, b1 紅28, b2 the shuttle
+  let np = 0, nc2 = 0; for (const a of AGENTS) a.tag = a.kind === 'ped' ? 'p' + (++np) : a.kind === 'car' ? 'c' + (++nc2) : a.livery === 'red28' ? 'b1' : 'b2';
+  // an NPC's own timetable, set on the development page (work/places.json npcs: { <id>: { mode: 'fixed' | 'random', v,
+  // stops: [[x, y, dwell]] } }): fixed goes round its stops; random picks its own
+  for (const a of AGENTS) applyNpc(a, (EDITS.npcs || {})[a.id]);
+  // where each goes next
+  for (const a of AGENTS) a.next = () => {
+    if (a.stops) { const s = a.stops[a.si]; a.si = (a.si + 1) % a.stops.length; return s; }
+    if (a.kind === 'ped') { const here = a.G.nodes[a.node]; for (let t = 0; t < 12; t++) { const j = a.G.list[Math.floor(Math.random() * a.G.list.length)], q = a.G.nodes[j];
+      if (Math.hypot(q[0] - here[0], q[1] - here[1]) < 160) return { node: j, dwell: 2 + Math.random() * 25 }; } return { node: a.node, dwell: 5 }; }
+    const free = carStalls.filter(s => !s.taken);
+    if (free.length && Math.random() < .35) { const s = free[Math.floor(Math.random() * free.length)]; s.taken = true; return { node: s.node, dwell: 40 + Math.random() * 140, stall: s }; }
+    const here = a.G.nodes[a.node];   // else a drive somewhere on the roads: a road's end now and then, or any road point well away
+    if (ends.length && Math.random() < .3) return { node: ends[Math.floor(Math.random() * ends.length)], dwell: 2 + Math.random() * 6 };
+    for (let t = 0; t < 12; t++) { const j = roadNodes[Math.floor(Math.random() * roadNodes.length)], q = a.G.nodes[j]; if (Math.hypot(q[0] - here[0], q[1] - here[1]) > 120) return { node: j, dwell: Math.random() * 3 }; }
+    return { node: roadNodes[Math.floor(Math.random() * roadNodes.length)], dwell: 2 };
+  };
+  // the meshes
+  const withAttrs = (g, col = [1, 1, 1]) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let k = 0; k < n; k++) c.set(col, k * 3);
+    g.setAttribute('aCol', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aLit', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute('aTile', new THREE.Float32BufferAttribute(new Float32Array(n).fill(-1), 1)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2)); return g; };
+  const nP = AGENTS.filter(a => a.kind === 'ped').length, nC = AGENTS.filter(a => a.kind === 'car').length, nB = AGENTS.filter(a => a.kind === 'bus').length;
+  const body = withAttrs(new THREE.CylinderGeometry(.22, .26, 1.25, 6).rotateX(Math.PI / 2).translate(0, 0, .62));
+  const head = withAttrs(new THREE.IcosahedronGeometry(.15, 1).translate(0, 0, 1.42));
+  const umb = withAttrs(new THREE.ConeGeometry(.6, .3, 8).rotateX(Math.PI / 2).translate(0, 0, 2.05));
+  const carG = mergeGeos([withAttrs(new THREE.BoxGeometry(4.2, 1.8, 1.0).translate(0, 0, .65)), withAttrs(new THREE.BoxGeometry(2.3, 1.6, .6).translate(-.2, 0, 1.45))]);
+  // 紅28 in black, grey and blue (the user): a grey body, a blue band under the black windows, a grey roof, the red sign
+  // 紅28 (the user): white below and on top, a blue band under the black windows, the red sign; the shuttle's size
+  const busG = mergeGeos([withAttrs(new THREE.BoxGeometry(7.5, 2.3, .8).translate(0, 0, .7), [.95, .95, .93]), withAttrs(new THREE.BoxGeometry(7.52, 2.32, .3).translate(0, 0, 1.25), [.18, .42, .75]),
+    withAttrs(new THREE.BoxGeometry(7.4, 2.32, .9).translate(0, 0, 1.85), [.12, .13, .15]), withAttrs(new THREE.BoxGeometry(7.5, 2.3, .45).translate(0, 0, 2.52), [.95, .95, .93]),
+    withAttrs(new THREE.BoxGeometry(.05, 2.1, .3).translate(3.78, 0, 2.1), [.85, .3, .2])]);
+  peds = new THREE.InstancedMesh(body, toon(), Math.max(1, nP)); heads = new THREE.InstancedMesh(head, toon(), Math.max(1, nP)); umbs = new THREE.InstancedMesh(umb, toon(), Math.max(1, nP));
+  const shuttleG = mergeGeos([withAttrs(new THREE.BoxGeometry(7.5, 2.3, 1.1).translate(0, 0, .85), [.18, .42, .75]), withAttrs(new THREE.BoxGeometry(7.4, 2.32, .9).translate(0, 0, 1.85), [.15, .17, .2]),
+    withAttrs(new THREE.BoxGeometry(7.5, 2.3, .45).translate(0, 0, 2.52), [.95, .95, .93])]);   // the school shuttle: blue under white, as in the photo
+  cars = new THREE.InstancedMesh(carG, toon(), Math.max(1, nC));
+  buses = { red28: new THREE.InstancedMesh(busG, toon(), Math.max(1, AGENTS.filter(a => a.livery === 'red28').length)), shuttle: new THREE.InstancedMesh(shuttleG, toon(), Math.max(1, AGENTS.filter(a => a.livery === 'shuttle').length)) };
+  let ip = 0, ic = 0; const ib = {}, c = new THREE.Color();
+  for (const a of AGENTS) {
+    if (a.kind === 'ped') { a.k = ip++; peds.setColorAt(a.k, c.set(a.col)); heads.setColorAt(a.k, c.set('#e9c9a6')); umbs.setColorAt(a.k, c.set(a.umb)); }
+    else if (a.kind === 'car') { a.k = ic++; cars.setColorAt(a.k, c.set(a.col)); } else { a.k = (ib[a.livery] = (ib[a.livery] ?? -1) + 1); }
+  }
+  for (const im of [peds, heads, umbs, cars, buses.red28, buses.shuttle]) { im.frustumCulled = false; im.receiveShadow = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; WORLD.add(im); }
+}
 function moveMovers(dt) {
   if (!peds) return;
   const crowd = STATE.crowd ?? 1, wet = !!STATE.wet;
-  for (const m of MOVERS) {
-    m.s += m.v * dt; if (m.s > m.r.L) { m.s = m.r.L; m.v = -m.v; } if (m.s < 0) { m.s = 0; m.v = -m.v; }
-    const [x, y, a] = at(m.r.p, m.s), dir = m.v > 0 ? a : a + Math.PI, nx = -Math.sin(a), ny = Math.cos(a), off = m.kind === 'car' ? (m.v > 0 ? -1.8 : 1.8) : m.off;
-    const shown = m.kind === 'car' || (m.i % 100) / 100 < crowd * .55;
-    Q.setFromAxisAngle(Zax, dir); Vp.set(x + nx * off, y + ny * off, 0); M4.compose(Vp, Q, shown ? Vs : HID);
-    if (m.kind === 'ped') { peds.setMatrixAt(m.k, M4); heads.setMatrixAt(m.k, M4); M4.compose(Vp, Q, shown && wet ? Vs : HID); umbs.setMatrixAt(m.k, M4); }
-    else cars.setMatrixAt(m.k, M4);
+  for (const a of AGENTS) {
+    const G = a.G;
+    if (!a.path) {   // waiting at a stop
+      a.wait -= dt;
+      if (a.wait <= 0) {   // set off for the next stop
+        if (a.stall && !(a.stops && a.stops[a.si] && a.stops[a.si].stall === a.stall)) { if (!a.stops) a.stall.taken = false; }
+        for (let t = 0; t < 4 && !a.path; t++) { const nx = a.next(), p = shortest(G, a.node, nx.node);
+          if (p && p.length > 1) { a.path = p; a.seg = 0; a.f = 0; a.dest = nx; } else if (nx.stall && !a.stops) nx.stall.taken = false; }
+        if (!a.path) a.wait = 5;
+        if (a.path && !a.stops) a.stall = null;
+      }
+    } else {
+      a.f += a.v * dt;
+      for (;;) {
+        const u = G.nodes[a.path[a.seg]], w = G.nodes[a.path[a.seg + 1]], L = Math.hypot(w[0] - u[0], w[1] - u[1]);
+        if (a.f < L) break;
+        a.f -= L; a.seg++;
+        if (a.seg >= a.path.length - 1) { a.node = a.path[a.path.length - 1]; a.path = null; a.wait = a.dest.dwell; a.stall = a.dest.stall || (a.stops ? null : a.stall); if (a.dest.stall) a.stall = a.dest.stall; break; }
+      }
+    }
+    // where it is now, and which way it faces
+    let x, y, ang;
+    if (a.path) { const u = G.nodes[a.path[a.seg]], w = G.nodes[a.path[a.seg + 1]], L = Math.hypot(w[0] - u[0], w[1] - u[1]) || 1, t = Math.min(1, a.f / L);
+      x = u[0] + (w[0] - u[0]) * t; y = u[1] + (w[1] - u[1]) * t; ang = Math.atan2(w[1] - u[1], w[0] - u[0]); a.ang = ang;
+      const off = a.kind === 'ped' ? a.off : (G.car[a.path[a.seg]] && G.car[a.path[a.seg + 1]] ? -1.8 : 0);   // cars keep to the right on the roads
+      x += -Math.sin(ang) * off; y += Math.cos(ang) * off; }
+    else { const q = G.nodes[a.node]; x = q[0]; y = q[1]; ang = a.stall ? Math.atan2(a.stall.dir[1], a.stall.dir[0]) : (a.ang || 0);
+      if (a.kind === 'ped') { x += -Math.sin(ang) * a.off; y += Math.cos(ang) * a.off; } }
+    const shown = true;   // few NPCs: everyone always out
+    a.x = x; a.y = y; a.ang2 = ang;
+    if (a === npcSel && npcMark) npcMark.position.set(x, y, .15);
+    Q.setFromAxisAngle(Zax, ang); Vp.set(x, y, 0); M4.compose(Vp, Q, shown || a === npcSel ? Vs : HID);
+    if (a.kind === 'ped') { peds.setMatrixAt(a.k, M4); heads.setMatrixAt(a.k, M4); M4.compose(Vp, Q, shown && wet ? Vs : HID); umbs.setMatrixAt(a.k, M4); }
+    else (a.kind === 'car' ? cars : buses[a.livery]).setMatrixAt(a.k, M4);
   }
-  for (const im of [peds, heads, umbs, cars]) im.instanceMatrix.needsUpdate = true;
+  for (const im of [peds, heads, umbs, cars, buses.red28, buses.shuttle]) im.instanceMatrix.needsUpdate = true;
 }
 let rain = null;
 function buildRain() {
@@ -391,21 +566,64 @@ const osmNum = id => /^[wr]\d+$/.test(id || '') ? +id.slice(1) : null;
 const PICKS = [];          // what a tap can fly to: { fps: outlines in plot metres, h }
 const CATALOG = [];        // what is on the campus, for the development page's list: { id, cat, name, kind, fps | at, h }
 let LM_COUNT = 0, treeMeshes = [], builtSeason = null;
+/* each part of a hand-built landmark is its own group of meshes, standing at its outline's middle, so the development
+   page can move, turn and resize it (moves in work/places.json: { <landmark name>#<part>: { dx, dy, rot, s, sl, sw } }:
+   metres, degrees, an overall scale s (height too), and stretches along the part's own long side sl and across it sw),
+   and its outline (for taps, icons and the list) moves with it */
+const PARTS = new Map();   // key -> { group, c, name, fp0 }
+const MOVES = () => (EDITS && EDITS.moves) || {};
+const scalesOf = m => { const s = m.s || 1; return [s * (m.sl || 1), s * (m.sw || 1), s]; };
+function movedRing(fp, c, m, ang = 0) {
+  if (!m) return fp;
+  const [kl, kw] = scalesOf(m), a = (m.rot || 0) * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang), cs = Math.cos(a), sn = Math.sin(a);
+  return fp.map(([x, y]) => {
+    const u0 = x - c[0], v0 = y - c[1], l = (u0 * ca + v0 * sa) * kl, w = (-u0 * sa + v0 * ca) * kw;   // along / across its long side, stretched
+    const u = l * ca - w * sa, v = l * sa + w * ca;
+    return [c[0] + u * cs - v * sn + (m.dx || 0), c[1] + u * sn + v * cs + (m.dy || 0)];
+  });
+}
+function drawPart(o, key, name, pre = null) {
+  geoReset(); const g0 = GLOWS.length;
+  if (pre) for (const k in pre) for (const a in pre[k]) GEO[k][a].push(...pre[k][a]);
+  o.draw();
+  const fp = o.fp && o.fp.length > 2 ? o.fp : null;
+  const c = fp ? [fp.reduce((s, p) => s + p[0], 0) / fp.length, fp.reduce((s, p) => s + p[1], 0) / fp.length] : [0, 0];
+  for (const G of [GEO.flat, GEO.wall, GEO.ink, GEO.glass]) for (let i = 0; i < G.p.length; i += 3) { G.p[i] -= c[0]; G.p[i + 1] -= c[1]; }
+  // outer: where it stands, turned to its long side and stretched; inner: turned back, holding the meshes
+  const ang = fp ? Math.atan2(obbOf(fp).ax[1], obbOf(fp).ax[0]) : 0;
+  const group = new THREE.Group(), inner = new THREE.Group(); group.userData.part = key; inner.rotation.z = -ang; group.add(inner); WORLD.add(group);
+  flush(inner);
+  const m = MOVES()[key];
+  for (let i = g0; i < GLOWS.length; i++) { const q = movedRing([[GLOWS[i].x, GLOWS[i].y]], c, m, ang)[0]; GLOWS[i].x = q[0]; GLOWS[i].y = q[1]; }
+  PARTS.set(key, { group, c, name, fp0: fp, ang });
+  placePart(key);
+  if (fp && m) o.fp = movedRing(fp, c, m, ang);
+}
+function placePart(key) {
+  const P = PARTS.get(key); if (!P) return;
+  const m = MOVES()[key] || {};
+  P.group.position.set(P.c[0] + (m.dx || 0), P.c[1] + (m.dy || 0), 0); P.group.rotation.z = (m.rot || 0) * Math.PI / 180 + P.ang;
+  P.group.scale.set(...scalesOf(m));
+  shadowsDirty = true;
+}
 function buildPlot() {
   geoReset();
   const groups = new Map();
   for (const lm of LANDMARKS) {
     if (want !== 'all' && !lm.name.includes(want)) continue;
     try {
-      const r = lm.build(), parts = [].concat(r || []).filter(o => o && typeof o.draw === 'function'); for (const o of parts) o.draw();
+      geoReset(); const r = lm.build(), parts = [].concat(r || []).filter(o => o && typeof o.draw === 'function');
+      // some landmarks draw while they are built (the aircraft): that geometry belongs to their first part
+      const pre = Object.fromEntries(Object.entries(GEO).map(([k, G]) => [k, Object.fromEntries(Object.entries(G).map(([a, v]) => [a, v.slice()]))]));
+      parts.forEach((o, k) => drawPart(o, lm.name + '#' + k, lm.name, k === 0 ? pre : null));
       for (const id of lm.ids || []) replaced.add(id); LM_COUNT++;
       const key = lm.name.replace(/ w\d+$/, '').replace(/ (beds|lanterns)$/, '').replace(/^操場燈柱與圍網|^籃球架/, '操場與球場');
-      const g = groups.get(key) || { name: key, fps: [], h: 0 }; groups.set(key, g);   // name: to find its view (viewFor)
+      const g = groups.get(key) || { name: key, fps: [], h: 0, unlisted: !!lm.unlisted }; groups.set(key, g);   // unlisted: drawn and movable, not in the list   // name: to find its view (viewFor)
       for (const p of parts) if (p.fp && p.fp.length > 2) { g.fps.push(p.fp); g.h = Math.max(g.h, p.h || p.z1 || 0); }
     } catch (e) { console.warn('landmark', lm.name, e); }
   }
-  PICKS.push(...groups.values());
-  for (const [name, g] of groups) if (g.fps.length) CATALOG.push({ id: 'lm:' + name, cat: '地標', name, kind: '手工地標', fps: g.fps, h: g.h });
+  PICKS.push(...[...groups.values()].filter(g => !g.unlisted));
+  for (const [name, g] of groups) if (g.fps.length && !g.unlisted) CATALOG.push({ id: 'lm:' + name, cat: '地標', name, kind: '手工地標', fps: g.fps, h: g.h });
   for (const b of SCENE.buildings) {
     const isLm = replaced.has(b.id) || replaced.has(b.of);
     if (b.cut && !isLm) continue;      // cut at the plot's edge: the tiles' whole copy is drawn instead
@@ -602,6 +820,16 @@ function sendCatalog() {
 addEventListener('message', e => {
   const d = e.data; if (window.parent === window || e.source !== window.parent || !d) return;
   if (d.type === 'tku-dev-catalog?') { sendCatalog(); return; }
+  if (d.type === 'tku-dev-npcmode') { npcMode = !!d.on; if (!npcMode) npcSelect(null); return; }
+  if (d.type === 'tku-dev-npc') { const a = AGENTS.find(q => q.id === d.id); if (!a) return;   // a timetable from the page
+    if (d.mode === 'random') a.stops = null; applyNpc(a, d); window.parent.postMessage({ type: 'tku-dev-npc-picked', ...npcInfo(a) }, '*'); return; }
+  if (d.type === 'tku-dev-movemode') { moveMode = !!d.on; if (!moveMode) selectPart(null); return; }
+  if (d.type === 'tku-dev-move') {   // { key, dx, dy, rot }: move a part live (saved by the page)
+    EDITS.moves = EDITS.moves || {}; if (d.reset) delete EDITS.moves[d.key]; else EDITS.moves[d.key] = d.hide ? { hide: true } : { dx: +d.dx || 0, dy: +d.dy || 0, rot: +d.rot || 0, s: +d.s || 1, sl: +d.sl || 1, sw: +d.sw || 1 };
+    if (d.key.startsWith('tree:')) { rebuildTrees(builtSeason); if (selPart === d.key && !(EDITS.moves[d.key] || {}).hide) treeMarkAt(d.key); else if (selPart === d.key) selectPart(null); }
+    else placePart(d.key);
+    return;
+  }
   if (d.type === 'tku-dev-edits') {   // the development page's edits (work/places.json), tried live
     EDITS = normEdits(d.edits); for (const b of BBS) b.el.remove(); BBS = []; bbOpen = null; rebuildBillboards(); sendCatalog(); return;
   }
@@ -640,7 +868,7 @@ const ICON_RULES = [
   [/咖啡|鬆餅|cafe/, 'E002'],
   [/餐廳|美食|小小麥|古今中外|restaurant|food_court|deli|fast_food/, 'E001'],
   [/碑|銅像|銅雕|雕像|里程碑|牆|少女|旅者|溫馨|黃河母親|鐘塔|CESSNA|PL-1|F-100|UH-1|C-45|artwork|memorial|monument|aircraft/, 'C017'],
-  [/花園|庭園|噴水池|噴泉|休憩|覺軒|福園|瀛苑|亭|廣場|草坪|大道|克難坡|garden|park|shelter|lake|grass|recreation_ground|square/, 'C007'],
+  [/花園|庭園|噴水池|噴泉|休憩|花架|覺軒|福園|瀛苑|亭|廣場|草坪|大道|克難坡|garden|park|shelter|lake|grass|recreation_ground|square/, 'C007'],
 ];
 const iconFor = it => { const s = it.name + ' ' + (it.kind || ''); const r = ICON_RULES.find(([re]) => re.test(s)); return r ? r[1] : 'A061'; };
 /* the categories (each with its colour: muted, in the map's own palette; the figure is the paper colour) and the hand
@@ -656,7 +884,7 @@ const CAT_OF_ICON = { A061: '教學與研究', A060: '圖書與自習', A059: '�
   E003: '宿舍與住宿', D001: '運動場地', D002: '運動場地', D003: '運動場地', D005: '運動場地', D006: '運動場地',
   B007: '交通與停車', B015: '交通與停車', B017: '交通與停車', C007: '公園與庭園', C017: '雕塑與紀念碑' };
 const UNSORTED = { name: '未分類', colour: '#6f7a72' };
-const normEdits = e => ({ categories: e && e.categories && e.categories.length ? e.categories : CAT_DEFAULT, items: (e && e.items) || {} });
+const normEdits = e => ({ categories: e && e.categories && e.categories.length ? e.categories : CAT_DEFAULT, items: (e && e.items) || {}, moves: (e && e.moves) || {}, npcs: (e && e.npcs) || {} });
 let EDITS = normEdits(typeof PLACE_EDITS !== 'undefined' ? PLACE_EDITS : null);
 // a category renamed on the development page keeps its old names in `was`, so entries sorted by their pictogram still find it
 const catOf = name => EDITS.categories.find(c => c.name === name) || EDITS.categories.find(c => (c.was || []).includes(name)) || UNSORTED;
@@ -664,7 +892,7 @@ const catOf = name => EDITS.categories.find(c => c.name === name) || EDITS.categ
 function placeOf(it) {
   const e = EDITS.items[it.id] || {}, icon = e.icon && ICONS[e.icon] ? e.icon : iconFor(it);
   const auto = it.group === 'road' ? '道路與步道' : CAT_OF_ICON[icon] || '教學與研究';
-  return { name: e.name || it.name, icon, cat: catOf(e.cat || auto).name, hidden: !!e.hidden };
+  return { name: e.name || it.name, icon, cat: catOf(e.cat || auto).name, hidden: !!e.hidden, at: Array.isArray(e.at) ? e.at : null };   // at: its icon moved by hand (plot metres)
 }
 const ICONS = (typeof POI_ICONS !== 'undefined' && POI_ICONS.icons) || {};
 function iconSvg(id) {
@@ -720,7 +948,7 @@ function rebuildBillboards() {
       at = it.at; const b = buildingAt(at[0], at[1]);
       area = b ? b.fps.reduce((s, fp) => s + areaOf(fp), 0) / 4 : 0; building = b;
     }
-    const pl = placeOf(it);
+    const pl = placeOf(it); if (pl.at) at = pl.at;
     return { it, at, z: 0, rank: order[it.cat] * 1e7 - area, building, icon: pl.icon, name: pl.name, colour: catOf(pl.cat).colour };
   }).sort((a, b) => a.rank - b.rank).filter(b => {   // the same name within 30 m: one icon
     if (seen.some(s => s.name === b.name && Math.hypot(s.at[0] - b.at[0], s.at[1] - b.at[1]) < 30)) return false;
@@ -735,13 +963,34 @@ function rebuildBillboards() {
       el.innerHTML = `<span class="ic">${iconSvg(b.icon)}</span><span class="nm"></span>`;
       el.querySelector('.nm').textContent = b.name; el.setAttribute('aria-label', b.name);
       el.style.setProperty('--ic', b.colour);
-      el.onclick = e => { e.stopPropagation(); const b = BBS.find(q => q.el === el); if (b === bbOpen) openIcon(null); else focusIcon(b); };   // again: closes
+      el.onclick = e => { e.stopPropagation(); if (moveMode) return; const b = BBS.find(q => q.el === el); if (b === bbOpen) openIcon(null); else focusIcon(b); };   // again: closes
+      el.onpointerdown = e => iconDragStart(e, el);
       bbLayer.appendChild(el);
     }
     return { ...b, el, shown: null, pos: new THREE.Vector4() };
   });
   for (const el of keep.values()) el.remove();
   if (bbOpen) bbOpen = BBS.find(q => q.el === bbOpen.el) || null;
+}
+/* 2D: every NPC's tag (p1, c1, b1…) where it is, and the way it is going: a line from it along its path to its next stop */
+const npcLayer = document.createElement('div'); npcLayer.className = 'npc-layer'; document.body.appendChild(npcLayer);
+let npcEls = null, npcLines = null;
+const NPC_COL = { ped: [.24, .62, .35], car: [.9, .45, .12], bus: [.18, .42, .78] };
+function placeNpcTags() {
+  const on = mode === '2d' && AGENTS.length; npcLayer.hidden = !on; if (npcLines) npcLines.visible = !!on;
+  if (!on) return;
+  if (!npcEls) npcEls = AGENTS.map(a => { const el = document.createElement('span'); el.className = 'npc-tag ' + a.kind; el.textContent = a.tag; npcLayer.appendChild(el); return el; });
+  const r = map.getCanvas().getBoundingClientRect(), W = r.width, H = r.height, M = camera.projectionMatrix, v = new THREE.Vector4();
+  AGENTS.forEach((a, i) => { if (a.x == null) return; v.set(a.x, a.y, 1.5, 1).applyMatrix4(M);
+    const x = (v.x / v.w + 1) / 2 * W, y = (1 - v.y / v.w) / 2 * H, show = v.w > 0 && x > -20 && x < W + 20 && y > -20 && y < H + 20;
+    npcEls[i].style.display = show ? '' : 'none'; if (show) npcEls[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    npcEls[i].classList.toggle('sel', a === npcSel); });
+  // the paths: one line set, refilled each frame
+  const pos = [], col = [];
+  for (const a of AGENTS) { if (!a.path || a.x == null) continue; const c = NPC_COL[a.kind]; let px = a.x, py = a.y;
+    for (let k = a.seg + 1; k < a.path.length; k++) { const q = a.G.nodes[a.path[k]]; pos.push(px, py, .4, q[0], q[1], .4); col.push(...c, ...c); px = q[0]; py = q[1]; } }
+  if (!npcLines) { npcLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .85, depthTest: false })); npcLines.frustumCulled = false; npcLines.renderOrder = 4; WORLD.add(npcLines); }
+  npcLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); npcLines.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
 }
 function placeBillboards() {
   const on = mode === '2d';
@@ -899,7 +1148,7 @@ const HOME = { center: toLngLat([ISO.x || 0, ISO.y || 0]), zoom: 15.9, pitch: 90
 const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', ...HOME, maxPitch: 85, maxZoom: 23.5, antialias: true,   // tilt past ~72° and the sky shows above the horizon
   attributionControl: { compact: true, customAttribution: '圖標 <a href="https://www.tdri.org.tw/zh-TW/design-resource/CNS16282" target="_blank" rel="noopener">台灣設計研究院</a> CC BY 4.0' } });
 window.__map = map;
-window.__world = { toLngLat, toPlot, WORLD, STATE, U, get triangles() { return triangles; }, get queue() { return queue.length; }, get tileBuildings() { return tileBuildings; }, get landmarks() { return LM_COUNT; }, pickAt: (x, y) => pickAt(x, y), ray: () => ray, get camera() { return camera; }, SOLIDS, PICKS };
+window.__world = { toLngLat, toPlot, partAt: (x, y) => partAt(x, y), get moveMode() { return moveMode; }, get parts() { return PARTS.size; }, WORLD, STATE, U, get triangles() { return triangles; }, get queue() { return queue.length; }, get tileBuildings() { return tileBuildings; }, get landmarks() { return LM_COUNT; }, pickAt: (x, y) => pickAt(x, y), ray: () => ray, get camera() { return camera; }, SOLIDS, PICKS };
 // the style asks for a few icons its sprite does not have: an empty image each instead of a console warning
 map.on('styleimagemissing', e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
 const camera = new THREE.Camera(), inv = new THREE.Matrix4();
@@ -931,7 +1180,7 @@ map.on('style.load', () => {
       U.uView.value.set(vx, vy, Math.cos(p)).normalize();
       if (shadowsDirty) { renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
       renderer.resetState(); if (placeSky()) renderer.render(SKY, skyCam); renderer.render(WORLD, camera);
-      placeBillboards();
+      placeBillboards(); placeNpcTags();
     },
   });
   // people, cars and rain move: keep drawing (not when the page is hidden)
@@ -942,6 +1191,112 @@ map.on('style.load', () => {
   applyState(); fetchWeather(); setInterval(fetchWeather, 10 * 60 * 1000); setInterval(applyState, 60 * 1000);
   map.once('idle', () => { $('loading').hidden = true; });
 });
+
+/* ---------------- the development page's move mode: pick a hand-built part, drag it ---------------- */
+let moveMode = false, selPart = null, dragFrom = null;
+const selBox = new THREE.BoxHelper(new THREE.Object3D(), 0xff6a00);
+function partAt(px, py) {   // the hand-built part whose outline (as moved) holds the spot under the pointer; the smallest wins
+  const g = groundAt(px, py); if (!g) return null;
+  let best = null, ba = Infinity;
+  for (const [key, P] of PARTS) { if (!P.fp0) continue;
+    const ring = movedRing(P.fp0, P.c, MOVES()[key] || {}, P.ang); if (!inPoly(g, ring)) continue;
+    const a = areaOf(ring); if (a < ba) { ba = a; best = key; } }
+  return best;
+}
+function groundAt(px, py) {
+  const r = map.getCanvas().getBoundingClientRect(), nx = (px / r.width) * 2 - 1, ny = -(py / r.height) * 2 + 1;
+  const a = new THREE.Vector3(nx, ny, -1).applyMatrix4(camera.projectionMatrixInverse), b = new THREE.Vector3(nx, ny, 1).applyMatrix4(camera.projectionMatrixInverse);
+  const d = b.sub(a), t = d.z ? -a.z / d.z : -1; return t > 0 ? [a.x + d.x * t, a.y + d.y * t] : null;
+}
+// trees: the nearest one within 2.5 m of the spot ('tree:<index into SCENE.trees>'), shown by a box round its crown
+function treeAt(g) {
+  let best = null, bd = 2.5;
+  (SCENE.trees || []).forEach((tr, i) => { const m = treeMove(i); if (m.hide) return; const d = Math.hypot(tr[0] + (m.dx || 0) - g[0], tr[1] + (m.dy || 0) - g[1]); if (d < bd) { bd = d; best = 'tree:' + i; } });
+  return best;
+}
+const treeMark = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 9), new THREE.MeshBasicMaterial({ visible: false }));
+function treeMarkAt(key) { const i = +key.slice(5), tr = SCENE.trees[i], m = MOVES()[key] || {}; treeMark.position.set(tr[0] + (m.dx || 0), tr[1] + (m.dy || 0), 4.5); treeMark.updateMatrixWorld(); selBox.setFromObject(treeMark); }
+function selectPart(key) {
+  selPart = key; const P = key && PARTS.get(key), isTree = key && key.startsWith('tree:');
+  if (P) selBox.setFromObject(P.group); else if (isTree) treeMarkAt(key);
+  if (P || isTree) { if (!selBox.parent) WORLD.add(selBox); } else if (selBox.parent) WORLD.remove(selBox);
+  if (window.parent !== window) window.parent.postMessage({ type: 'tku-dev-picked-part', key, name: P ? P.name : isTree ? '樹' : null, tree: !!isTree, move: key ? MOVES()[key] || {} : null }, '*');
+}
+{
+  const cv = map.getCanvasContainer();
+  cv.addEventListener('pointerdown', e => {
+    if (!moveMode || e.button !== 0) return;
+    const r = map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, g0 = groundAt(x, y);
+    const key = partAt(x, y) || (g0 && treeAt(g0));
+    if (!key) return;
+    if (key !== selPart) selectPart(key);
+    const g = groundAt(x, y); if (!g) return;
+    const m = MOVES()[key] || {}; dragFrom = { g, m, dx: m.dx || 0, dy: m.dy || 0 };
+    map.dragPan.disable(); e.stopPropagation();
+  }, true);
+  cv.addEventListener('pointermove', e => {
+    if (!dragFrom || !selPart) return;
+    const r = map.getCanvas().getBoundingClientRect(), g = groundAt(e.clientX - r.left, e.clientY - r.top); if (!g) return;
+    EDITS.moves = EDITS.moves || {};
+    EDITS.moves[selPart] = { ...dragFrom.m, dx: +(dragFrom.dx + g[0] - dragFrom.g[0]).toFixed(2), dy: +(dragFrom.dy + g[1] - dragFrom.g[1]).toFixed(2) };
+    if (selPart.startsWith('tree:')) treeMarkAt(selPart); else { placePart(selPart); selBox.setFromObject(PARTS.get(selPart).group); }
+  });
+  const up = () => { if (!dragFrom) return; dragFrom = null; if (mode === '2d' || mode === '3d') map.dragPan.enable();
+    if (selPart && selPart.startsWith('tree:')) rebuildTrees(builtSeason);
+    window.parent.postMessage({ type: 'tku-dev-moved', key: selPart, move: MOVES()[selPart] }, '*'); };
+  for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, up);
+}
+
+// move mode, 2D: drag an icon to where it should stand; the page saves it as items[<id>].at (plot metres)
+let iconDrag = null;
+function iconDragStart(e, el) {
+  if (!moveMode || mode !== '2d' || e.button !== 0) return;
+  const b = BBS.find(q => q.el === el); if (!b) return;
+  e.stopPropagation(); e.preventDefault(); el.setPointerCapture(e.pointerId); map.dragPan.disable();
+  iconDrag = { b, el };
+  el.onpointermove = ev => { if (!iconDrag) return; const r = map.getCanvas().getBoundingClientRect(), g = groundAt(ev.clientX - r.left, ev.clientY - r.top); if (g) iconDrag.b.at = g; };
+  el.onpointerup = el.onpointercancel = () => { if (!iconDrag) return; const { b: bb } = iconDrag; iconDrag = null; el.onpointermove = null; map.dragPan.enable();
+    const at = bb.at.map(v => +v.toFixed(2)); EDITS.items[bb.it.id] = { ...(EDITS.items[bb.it.id] || {}), at };
+    window.parent.postMessage({ type: 'tku-dev-icon-moved', id: bb.it.id, at }, '*'); };
+}
+
+let npcMode = false, npcSel = null, npcDraw = null;
+{
+  const cv = map.getCanvasContainer(), ground = e => { const r = map.getCanvas().getBoundingClientRect(); return groundAt(e.clientX - r.left, e.clientY - r.top); };
+  cv.addEventListener('pointerdown', e => {
+    if (!npcMode || !npcSel || e.button !== 0) return;
+    const g = ground(e); if (!g || npcAt(g)) return;
+    npcDraw = { pts: [g], x0: e.clientX, y0: e.clientY, line: null }; map.dragPan.disable(); e.stopPropagation();
+  }, true);
+  cv.addEventListener('pointermove', e => {
+    if (!npcDraw) return; const g = ground(e); if (!g) return;
+    const l = npcDraw.pts[npcDraw.pts.length - 1]; if (Math.hypot(g[0] - l[0], g[1] - l[1]) < 2) return; npcDraw.pts.push(g);
+    if (npcDraw.line) WORLD.remove(npcDraw.line);
+    npcDraw.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(npcDraw.pts.map(p => new THREE.Vector3(p[0], p[1], .5))), new THREE.LineBasicMaterial({ color: 0xff6a00, depthTest: false }));
+    npcDraw.line.renderOrder = 5; npcDraw.line.frustumCulled = false; WORLD.add(npcDraw.line);
+  });
+  const up = e => {
+    if (!npcDraw) return; const d = npcDraw; npcDraw = null; map.dragPan.enable(); if (d.line) WORLD.remove(d.line);
+    if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 10 || !npcSel) return;   // a tap: handled by the click
+    const G = npcSel.G, near = (p) => { let best = -1, bd = npcSel.kind === 'ped' ? 5 : 8; for (let i = 0; i < G.nodes.length; i++) { if (G.comp[i] !== G.main) continue; const q = G.nodes[i], dd = Math.hypot(q[0] - p[0], q[1] - p[1]); if (dd < bd) { bd = dd; best = i; } } return best; };
+    const stops = []; let last = null, acc = 0;
+    d.pts.forEach((p, i) => { if (i) acc += Math.hypot(p[0] - d.pts[i - 1][0], p[1] - d.pts[i - 1][1]); if (i && i < d.pts.length - 1 && acc < 12) return; acc = 0;
+      const k = near(p); if (k < 0 || k === last) return; last = k; stops.push([+G.nodes[k][0].toFixed(1), +G.nodes[k][1].toFixed(1), 0]); });   // only points on its track
+    if (stops.length < 2) { window.parent.postMessage({ type: 'tku-dev-npc-drawn', id: npcSel.id, stops: [], note: 'off' }, '*'); return; }
+    stops[stops.length - 1][2] = 10; stops[0][2] = 10;   // a short wait at each end of the line
+    window.parent.postMessage({ type: 'tku-dev-npc-drawn', id: npcSel.id, stops }, '*');
+    npcDrawnClick = performance.now();
+  };
+  for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, up);
+}
+let npcDrawnClick = 0;
+function npcSelect(a) {
+  npcSel = a; const old = WORLD.getObjectByName('npc-mark'); if (old) WORLD.remove(old);
+  if (a) { const m = new THREE.Mesh(new THREE.RingGeometry(a.kind === 'ped' ? .8 : a.kind === 'bus' ? 6.5 : 3.2, (a.kind === 'ped' ? .8 : a.kind === 'bus' ? 6.5 : 3.2) + .35, 32), new THREE.MeshBasicMaterial({ color: 0xff6a00 }));
+    m.name = 'npc-mark'; m.position.z = .15; WORLD.add(m); npcMark = m; }
+  window.parent.postMessage({ type: 'tku-dev-npc-picked', ...(a ? npcInfo(a) : { id: null }) }, '*');
+}
+let npcMark = null;
 
 /* ---------------- a tap on a building flies to it ---------------- */
 const ray = new THREE.Raycaster(), HIT = new THREE.Vector3();
@@ -1014,7 +1369,15 @@ function flyTo(g) {
   for (const turn of [0, 45, -45, 90, -90, 135, -135, 180]) if (!occluded(spot[0], spot[1], spot[2], toCamera(bearing + turn))) { bearing += turn; break; }
   map.flyTo({ center: toLngLat([x, y]), zoom, bearing, pitch, offset: [0, Math.round(r.height * .06)], duration: 1100 });
 }
-map.on('click', e => { if (pickMe) return pickedMe(e.lngLat); const g = pickAt(e.point.x, e.point.y); if (g) goTo(g); else if (mode === '2d') openIcon(null); });
+map.on('click', e => {
+  if (npcMode) {   // NPC mode: a tap on a person or vehicle picks it; with one picked, a tap elsewhere adds a stop to its route
+    if (performance.now() - npcDrawnClick < 400) return;   // the end of a drawn line, not a tap
+    const g = groundAt(e.point.x, e.point.y); if (!g) return; const a = npcAt(g);
+    if (a) npcSelect(a);
+    else if (npcSel) window.parent.postMessage({ type: 'tku-dev-npc-addstop', id: npcSel.id, at: [+g[0].toFixed(1), +g[1].toFixed(1)] }, '*');
+    return;
+  }
+  if (moveMode) { const g = groundAt(e.point.x, e.point.y); if (!partAt(e.point.x, e.point.y) && !(g && treeAt(g))) selectPart(null); return; } if (pickMe) return pickedMe(e.lngLat); const g = pickAt(e.point.x, e.point.y); if (g) goTo(g); else if (mode === '2d') openIcon(null); });
 // fly to an entry of the campus list: a landmark or building fills the view; a place inside a building flies to that
 // building; anything else (a statue, a fountain) to its spot. No name tag: the billboard over it already names it.
 // 2D: straight over an icon, north kept where it is (no turn, no tilt), and its name shows

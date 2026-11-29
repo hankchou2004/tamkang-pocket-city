@@ -21,22 +21,46 @@ function loversLane() {
   }));
 }
 
-// 歐式花園 (four photos; OSM garden way, east of 覺軒): a formal garden of clipped hedges laid in sweeping curves, a big
-// heart-shaped bed of red and orange flowers, bands of purple leaves, a gravel path winding through, topiary balls, a
-// white arcade beyond. Inside the OSM outline; the layout is 示意.
+// 歐式花園 (four photos and a 2025 Street View screenshot; OSM's garden way south-west of 陽光草坪, beside the concrete
+// pergola): long curving beds of red flowers edged with clipped green hedges, a band of yellow-green shrubs, a white
+// pergola and fence behind. OSM has a second 歐式花園 by 覺軒, which the user marked as wrong. The beds' layout is 示意.
 function europeanGarden() {
-  const c = [-108, 70], ax = [.7061, -.7081], n = [-ax[1], ax[0]];
+  const c = [-48.5, -43.7], ax = [.8782, .4783], n = [-ax[1], ax[0]];
   const P = (s, t) => [c[0] + ax[0] * s + n[0] * t, c[1] + ax[1] * s + n[1] * t];
-  const heart = Array.from({ length: 28 }, (_, i) => { const t = i / 28 * Math.PI * 2, x = 16 * Math.sin(t) ** 3, y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t); return P(y * .28, x * .28); });
-  return obj(polygon(c[0], c[1], 14, 12), 1.5, () => {
-    let s = solid(ccw(heart), 0, .35, '#c8553a', '#d2643d') + solid(ccw(toward(P(0, 0), heart, 1.15)), 0, .3, '#5f8f45', '#6b9a4c');   // the heart, in a hedge
-    for (const [r, col, w] of [[8.5, '#6e4f86', .7], [10, '#5f8f45', .8], [12, '#a9c25a', .9]]) {   // curving bands
-      for (let i = 0; i < 16; i++) { const a0 = -.9 + i / 16 * 2.2, a1 = a0 + 2.2 / 16;
-        const q0 = P(Math.cos(a0) * r - 2, Math.sin(a0) * r), q1 = P(Math.cos(a1) * r - 2, Math.sin(a1) * r);
-        s += solid(ccw([q0, q1, [q1[0] + (q1[0] - c[0]) * w / r, q1[1] + (q1[1] - c[1]) * w / r], [q0[0] + (q0[0] - c[0]) * w / r, q0[1] + (q0[1] - c[1]) * w / r]]), 0, .45, col, mix(col, '#ffffff', .1)); }
+  const band = (t0, t1, bow, s0 = -20, s1 = 20, N = 16) => {   // a bed curving across the garden
+    const a = [], b = [];
+    for (let i = 0; i <= N; i++) { const s = s0 + (s1 - s0) * i / N, w = bow * Math.sin(i / N * Math.PI); a.push(P(s, t0 + w)); b.push(P(s, t1 + w)); }
+    return ccw(a.concat(b.reverse()));
+  };
+  return obj(ccw([P(-24, -11), P(24, -11), P(24, 11), P(-24, 11)]), 1.2, () => {
+    let s = '';
+    // the heart-shaped bed of red and orange flowers in a clipped hedge, bands of purple leaves round it (the photos;
+    // the user's red circle on the map puts it here, beside the concrete pergola)
+    const hc = P(2.5, 1), hP = (a, b) => [hc[0] + ax[0] * a + n[0] * b, hc[1] + ax[1] * a + n[1] * b];
+    const heart = Array.from({ length: 28 }, (_, i) => { const t = i / 28 * Math.PI * 2, x = 16 * Math.sin(t) ** 3, y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t); return hP(x * .3, y * .3); });
+    s += solid(ccw(toward(hc, heart, 1.35)), 0, .3, '#6e4f86', '#7a5a92') + solid(ccw(toward(hc, heart, 1.18)), 0, .33, '#5f8f45', '#6b9a4c') + solid(ccw(heart), 0, .38, '#c8553a', '#d2643d');
+    return s;
+  });
+}
+
+// the concrete pergola beside 歐式花園 (OSM roof w294616530; a 2025 Street View screenshot, the user's mark 1): weathered
+// grey concrete posts carrying curved beams and slats over the path, long concrete benches between the posts, a white
+// stone balustrade along the far side of the path. Posts every 3 m; height about 3 m (read from the photo).
+const PERGOLA_1 = 'w294616530';
+function concretePergola() {
+  const b = findBuilding(PERGOLA_1); if (!b) return null;
+  const { c, ax, L, W } = b.obb, n = [-ax[1], ax[0]], CON = '#c9c6bd', H = 3.0;
+  const P = (s, t, z = 0) => [c[0] + ax[0] * s + n[0] * t, c[1] + ax[1] * s + n[1] * t, z];
+  return obj(ccw(b.ring), H + .5, () => {
+    let s = '';
+    for (let k = -L / 2 + .5; k <= L / 2 - .4; k += 3) {
+      s += solid(ccw([P(k - .2, -W / 2 + .3), P(k + .2, -W / 2 + .3), P(k + .2, -W / 2 + .7), P(k - .2, -W / 2 + .7)].map(p => p.slice(0, 2))), 0, H, CON, CON);
+      for (let i = 0; i < 6; i++) { const t0 = -W / 2 + .5 + i * (W - .6) / 6, t1 = t0 + (W - .6) / 6;   // the curved beam
+        s += stick(P(k, t0, H + .25 * Math.sin(i / 6 * Math.PI)), P(k, t1, H + .25 * Math.sin((i + 1) / 6 * Math.PI)), .12, CON); }
+      if (k < L / 2 - 3) s += solid(ccw([P(k + .5, -W / 2 + .9), P(k + 2.5, -W / 2 + .9), P(k + 2.5, -W / 2 + 1.4), P(k + .5, -W / 2 + 1.4)].map(p => p.slice(0, 2))), .3, .45, CON, '#d6d3cb');
     }
-    for (let i = 0; i < 14; i++) { const t = i / 13, q = P(-11 + 22 * t, -9 + Math.sin(t * Math.PI * 1.5) * 4); s += shape(atZ(polygon(q[0], q[1], 1.0, 8), .07), '#d9d2c2', 0); }   // gravel path
-    for (const [sx, tx] of [[-6, 7], [5, 8], [9, -6], [-9, -7]]) { const q = P(sx, tx); s += ball([q[0], q[1], .8], .8, soft('#4f7d3e'), .3); }   // topiary
+    for (let i = 1; i < 6; i++) { const t = -W / 2 + .5 + i * (W - .6) / 6; s += stick(P(-L / 2, t, H + .25 * Math.sin(i / 6 * Math.PI) + .1), P(L / 2, t, H + .25 * Math.sin(i / 6 * Math.PI) + .1), .06, CON); }
+    s += rail(P(-L / 2, W / 2 - .1), P(L / 2, W / 2 - .1), 0, .9, '#ecebe6');
     return s;
   });
 }
@@ -45,6 +69,14 @@ function europeanGarden() {
 // falling from it, pines and shrubs on the rocks, koi in the pond, a lawn in front crossed by stepping stones, a black
 // boulder carved 福園 and two plaques by the road, the lawn held up by a low stone wall. The cliff stands on the pond's
 // side away from the path (推定); its height, about 4 m, and the falls' places are read from the photos.
+function fuyuanPines() {   // the pines on the rockery's top, each its own part
+  const back = [[159, 66.5], [163, 62.5], [168, 61.2], [173, 60.8], [178, 61.5], [182, 64], [184, 67.5]], out = [];
+  back.forEach((p, i) => { if (i % 2) return; const nx = i < back.length - 1 ? [back[i + 1][0] - p[0], back[i + 1][1] - p[1]] : [1, 0], L = Math.hypot(...nx) || 1, u = [nx[0] / L, nx[1] / L];
+    const q = [p[0] + u[1] * 1.6, p[1] - u[0] * 1.6];
+    out.push(obj(polygon(q[0], q[1], 1.2, 8), 6, () => { let s = stick([q[0], q[1], 3.8], [q[0], q[1], 5.0], .12, '#6d5646');
+      for (const [dx, dz] of [[-.5, 4.6], [.5, 5.0], [0, 5.4]]) s += ball([q[0] + dx, q[1], dz], .7, soft('#3f6b45'), .3); return s; })); });
+  return out;
+}
 function fuyuanGarden() {
   const back = [[159, 66.5], [163, 62.5], [168, 61.2], [173, 60.8], [178, 61.5], [182, 64], [184, 67.5]];
   const lawn = [[170, 78], [175, 79], [180, 78.5]];
@@ -56,8 +88,7 @@ function fuyuanGarden() {
       s += boulder([p[0] + u[1] * 1.2, p[1] - u[0] * 1.2], u, 4.2, 2.4, 4.0 + (i % 2) * .6, '#8a867e', i + 41);
       if (i % 2 === 1) for (const k of [-.4, .4]) { const q = [p[0] + u[0] * k - u[1] * .2, p[1] + u[1] * k + u[0] * .2];   // a waterfall
         s += shape([[q[0] - u[0] * .35, q[1] - u[1] * .35, .2], [q[0] + u[0] * .35, q[1] + u[1] * .35, .2], [q[0] + u[0] * .25, q[1] + u[1] * .25, 3.2], [q[0] - u[0] * .25, q[1] - u[1] * .25, 3.2]], '#e4eef0', .2); }
-      if (i % 2 === 0) { const q = [p[0] + u[1] * 1.6, p[1] - u[0] * 1.6]; s += stick([q[0], q[1], 3.8], [q[0], q[1], 5.0], .12, '#6d5646');
-        for (const [dx, dz] of [[-.5, 4.6], [.5, 5.0], [0, 5.4]]) s += ball([q[0] + dx, q[1], dz], .7, soft('#3f6b45'), .3); }
+
     });
     for (const [x, y, c] of [[165, 67, '#e46a2c'], [170, 66.5, '#f2f0ea'], [175, 67.4, '#e46a2c'], [178, 68, '#e46a2c']]) s += ball([x, y, .16], .25, soft(c), .1);   // koi
     for (let i = 0; i < 9; i++) { const q = [163 + i * 2.2, 75.5 + Math.sin(i) * .6]; s += shape(atZ(polygon(q[0], q[1], .45, 8), .06), '#b7b2a8', .2); }   // stepping stones
@@ -82,13 +113,14 @@ function posterStreet() {
         for (const q of [q0, q1]) s += stick([q[0], q[1], 0], [q[0], q[1], 2.0], .05, '#3f6d55');
         s += shape([[...q1, .8], [...q0, .8], [...q0, 1.9], [...q1, 1.9]], '#3f6d55', .2) + shape([[...at(k + 1.35, 3.17), .9], [...at(k - 1.35, 3.17), .9], [...at(k - 1.35, 3.17), 1.8], [...at(k + 1.35, 3.17), 1.8]], '#ece9df', .1);
       }
-      const red = SEASON.id === 'summer';
-      for (let k = 4; k < L - 2; k += 9) { const p = at(k, 6.5);   // flame trees: a spreading flat crown
-        s += stick([p[0], p[1], 0], [p[0], p[1], 3.2], .2, '#7a6352');
-        for (const [dx, dy, r] of [[0, 0, 2.2], [1.6, .4, 1.6], [-1.5, -.3, 1.7]]) s += ball([p[0] + dx * d[0], p[1] + dx * d[1] + dy, 4.0], r, soft(red ? '#d4472f' : '#6f9a50'), .3);
-      }
       return s;
     }));
+  }
+  const red = SEASON.id === 'summer';   // the flame trees, each its own part (after the boards, which keep #0, #1)
+  for (let i = 0; i < POSTER_ST.length - 1; i++) {
+    const a = POSTER_ST[i], b = POSTER_ST[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-d[1], d[0]];
+    for (let k = 4; k < L - 2; k += 9) { const p = [a[0] + d[0] * k + n[0] * 6.5, a[1] + d[1] * k + n[1] * 6.5];
+      out.push(treePart(p, 3.2, [[0, 0, 4, 2.2], [1.6 * d[0], 1.6 * d[1] + .4, 4, 1.6], [-1.5 * d[0], -1.5 * d[1] - .3, 4, 1.7]], red ? '#d4472f' : '#6f9a50', '#7a6352', .2)); }
   }
   return out;
 }
@@ -100,7 +132,7 @@ function sunnyLawn() {
   const c = [-70.1, -15.6], ax = [-.62, .79], n = [.79, .62], L = 14, W = 3, H = 2.6, RED_STEEL = '#c8352c';
   const P = (s, t, z = 0) => [c[0] + ax[0] * s + n[0] * t, c[1] + ax[1] * s + n[1] * t, z];
   const fp = ccw([P(-L / 2, -W / 2), P(L / 2, -W / 2), P(L / 2, W / 2), P(-L / 2, W / 2)].map(p => p.slice(0, 2)));
-  return obj(fp, H + .5, () => {
+  return obj(ccw([P(-L / 2, -W / 2), P(L / 2, -W / 2), P(L / 2, 18), P(-L / 2, 18)].map(p => p.slice(0, 2))), H + .5, () => {
     let s = shape(atZ(fp, .06), '#b5664a', .3);   // the brick path
     for (let k = -L / 2; k <= L / 2 + .01; k += 2) for (const t of [-W / 2, W / 2]) s += stick(P(k, t, 0), P(k, t, H), .06, RED_STEEL);
     for (const t of [-W / 2, W / 2]) s += stick(P(-L / 2, t, H), P(L / 2, t, H), .06, RED_STEEL);
@@ -117,8 +149,9 @@ function sunnyLawn() {
 LANDMARKS.push(
   { name: '情人道', ids: [], build: loversLane },
   { name: '歐式花園', ids: [], build: europeanGarden },
-  { name: '福園', ids: [], build: fuyuanGarden },
+  { name: '水泥花架', ids: [PERGOLA_1], build: concretePergola },
+  { name: '福園', ids: [], build: () => [fuyuanGarden(), ...fuyuanPines()] },
   { name: '海報街', ids: [], build: posterStreet },
   { name: '陽光草坪', ids: [], build: sunnyLawn },
 );
-TREE_CLEAR.push([-108, 70, 12], [171, 70, 14], [-45, -8, 17], [-70, -15.6, 7]);   // 陽光草坪: an open lawn, the pergola clear   // the formal garden and the rock garden stand in the open
+TREE_CLEAR.push([-48.5, -43.7, 14], [-46, -48, 9], [171, 70, 14], [-45, -8, 17], [-70, -15.6, 7]);   // 陽光草坪: an open lawn, the pergola clear   // the formal garden and the rock garden stand in the open

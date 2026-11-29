@@ -37,7 +37,7 @@ python tools/fetch_icons.py                    # 重新抓 2D 圖標到 work/ico
   - `00-common.js` 放共用色票與零件。
   - 每個地標用 `LANDMARKS.push({ name, ids, build })` 登記。
 - `work/city.json`：一般建築樣式、視角（`views`）、Field notes（`notes`）。
-- `work/places.json`：校內清單的名稱、類別、圖標與隱藏項目（維護者用本機開發頁編輯）。
+- `work/places.json`：校內清單的名稱、類別、圖標與隱藏項目，以及手工物件的位移與旋轉（`moves`，維護者用本機開發頁編輯）。
 - `work/icons.json`：2D 圖標（CNS16282，台灣設計研究院，CC BY 4.0）。
 - `work/scene.json`：由 OpenStreetMap 轉出的場景。**不要手改**，要調整就寫成 `tools/` 裡可重跑的腳本，例如 `tools/sports.py`、`tools/thin_trees.py`。
 - `docs/buildings.md`：每棟地標的建模狀態。`docs/sources.md`：來源清單。

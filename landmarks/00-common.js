@@ -4,6 +4,27 @@
    Before writing a new part, look here: reuse keeps the look consistent (see CONTRIBUTING.md). */
 
 const LANDMARKS = [];
+// the parks' free stalls, for the cars that come and go (proto/maplibre.js visitors): { p, dir (unit, the way a parked
+// car faces), lot, bus } in plot metres; filled as the parks are built (17-parking.js)
+const PARK_SPOTS = [];
+// the cars' colours, the same for parked and moving ones (the user: cars in colour)
+const CAR_PALETTE = ['#c23b30', '#2e6db4', '#e0b23a', '#3f8f5a', '#c9ccce', '#2f3134', '#f2f2ee', '#8a4fa3', '#e07b39', '#3fa0b0'];
+// one car or bus in the same simple shape as the cars on the roads (proto/maplibre.js buildMovers): a body and a cabin
+// (a bus: body, a dark window band, a roof), pointing along dir
+function vehicleShape(c, dir, col, bus = false, band = null) {
+  const n = [-dir[1], dir[0]], P = (s, t) => [c[0] + dir[0] * s + n[0] * t, c[1] + dir[1] * s + n[1] * t];
+  const box = (s0, s1, t0, t1) => ccw([P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)]);
+  if (!bus) return solid(box(-2.1, 2.1, -.9, .9), .15, 1.15, col, col) + solid(box(-1.35, .95, -.8, .8), 1.15, 1.75, col, mix(col, '#ffffff', .1));
+  return solid(box(-5.25, 5.25, -1.25, 1.25), .3, 1.4, band || col, band || col) + solid(box(-5.2, 5.2, -1.26, 1.26), 1.4, 2.4, '#3a4550', '#3a4550') +
+    solid(box(-5.25, 5.25, -1.25, 1.25), 2.4, 2.95, col, col);
+}
+// one tree as its own part (so it can be moved alone on the development page): trunk height th, crown balls
+// [dx, dy, dz, r] round p, in colour col
+const treePart = (p, th, crowns, col, trunk = '#7a6352', tr = .25) => obj(polygon(p[0], p[1], 1.6, 8), th + 4, () => {
+  let s = stick([p[0], p[1], 0], [p[0], p[1], th], tr, trunk);
+  for (const [dx, dy, dz, r] of crowns) s += ball([p[0] + dx, p[1] + dy, dz], r, soft(col), .3);
+  return s;
+});
 // circles [x, y, r] (plot metres) kept clear of the scene's trees: a landmark standing in the open pushes its own
 const TREE_CLEAR = [];
 

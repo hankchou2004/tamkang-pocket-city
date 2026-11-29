@@ -44,13 +44,14 @@ function weixinStele() {
   });
 }
 
-// 福園金鷹銅雕 (one photo): a dark bronze eagle landing with its wings spread wide, on a white rock among flowers.
+// 福園金鷹銅雕 (one photo; the user: it stands on top of 福園's rockery): a dark bronze eagle landing with its wings spread
+// wide, on a white rock set on the top of the rockery behind the pond (OpenStreetMap puts the node on the lawn in front).
 function fuyuanEagle() {
-  const c = [170, 84];
-  return obj(polygon(c[0], c[1], 1.6, 8), 2.2, () => {
-    let s = boulder(c, [1, 0], 1.6, 1.2, .8, '#ecebe6', 9);
-    s += ball([c[0], c[1], 1.15], .3, soft(BRONZE_DK), .2) + ball([c[0] + .15, c[1], 1.5], .14, soft(BRONZE_DK), .2);
-    for (const sg of [1, -1]) s += shape([[c[0], c[1], 1.25], [c[0] - .2, c[1] + sg * .9, 1.9], [c[0] - .5, c[1] + sg * 1.0, 1.55], [c[0] - .25, c[1] + sg * .3, 1.1]], BRONZE_DK, .2);   // the wings
+  const c = [173.2, 59.6], z = 4.2;   // the top of the rockery's upper tier (fuyuanGarden)
+  return obj(polygon(c[0], c[1], 1.2, 8), z + 2, () => {
+    let s = loft(atZ(polygon(c[0], c[1], .7, 9), z - .3), atZ(polygon(c[0], c[1], .5, 9), z + .55), n => tone(n, soft('#ecebe6'))) + shape(atZ(polygon(c[0], c[1], .5, 9), z + .55), '#f2f1ec', .3);
+    s += ball([c[0], c[1], z + .9], .26, soft(BRONZE_DK), .2) + ball([c[0] + .13, c[1], z + 1.2], .12, soft(BRONZE_DK), .2);
+    for (const sg of [1, -1]) s += shape([[c[0], c[1], z + 1.0], [c[0] - .2, c[1] + sg * .8, z + 1.6], [c[0] - .45, c[1] + sg * .9, z + 1.3], [c[0] - .22, c[1] + sg * .28, z + .85]], BRONZE_DK, .2);   // the wings
     return s;
   });
 }
@@ -116,15 +117,26 @@ function warmth() {
   });
 }
 
-// 美食廣場 (one photo): by the stairs down to the food court, a tall dark stone sign carved 美食廣場 and a bronze boy sitting
-// on the ground hugging a book, among plants. The sign about 2 m tall.
+// 美食廣場 (a photo and two Street View screenshots the user supplied, 2025): the glass front of 文錙藝術中心 stands at the
+// top of a wide flight of steps; at its right-hand end, against the next building's wall, a low dark stone block with a
+// white plaque carved 美食廣場, a bronze boy sitting on the ground hugging a book beside it, and further right a round
+// raised planter with a banyan. The steps run the width of the glass front; their depth is read by eye.
 function foodCourtSign() {
-  const c = [159, -170], f = [-.48, -.88], u = [-f[1], f[0]], P = (a, b, z = 0) => [c[0] + u[0] * a + f[0] * b, c[1] + u[1] * a + f[1] * b, z];
-  return obj(polygon(c[0], c[1], 1.6, 8), 2.2, () => {
-    let s = solid(boxAt(P, -.25, .25, -.15, .15), 0, 2.0, '#2f2f2f', '#3a3a3a');
-    s += shape([P(-.18, .16, .4), P(.18, .16, .4), P(.18, .16, 1.85), P(-.18, .16, 1.85)], '#3a3a3a', .2);
-    s += ball(P(.8, .1, .3), .3, soft(BRONZE_DK), .2) + ball(P(.8, .1, .72), .2, soft(BRONZE_DK), .2);   // the boy
-    s += ball(P(-.9, -.2, .3), .45, soft('#5f8f45'), .2) + ball(P(1.4, -.3, .3), .4, soft('#5f8f45'), .2);
+  const A = [171.9, -176.0], B = [187.0, -187.7], n = [.613, .79], R = [-.79, .61], FRONT = 4;   // the glass front (as in songtao2)
+  const c = [A[0] + n[0] * 4.9 + R[0] * .9, A[1] + n[1] * 4.9 + R[1] * .9];                      // the sign, past the glass box's right end
+  const P = (r, f, z = 0) => [c[0] + R[0] * r + n[0] * f, c[1] + R[1] * r + n[1] * f, z];
+  const Q = (t, f) => [A[0] + (B[0] - A[0]) * t + n[0] * (FRONT + f), A[1] + (B[1] - A[1]) * t + n[1] * (FRONT + f)];   // along the front
+  const quad = (t0, t1, f0, f1) => ccw([Q(t0, f0), Q(t1, f0), Q(t1, f1), Q(t0, f1)]);
+  return obj(ccw([Q(-.25, 0), Q(1, 0), Q(1, 7), Q(-.25, 7)]), 2.2, () => {
+    let s = solid(ccw([P(-.45, -.25), P(.45, -.25), P(.45, .25), P(-.45, .25)].map(p => p.slice(0, 2))), 0, .6, '#2f2f2f', '#3a3a3a');
+    s += shape([P(.3, .26, .15), P(-.3, .26, .15), P(-.3, .26, .45), P(.3, .26, .45)], '#efede6', .2);   // the white plaque, toward the steps
+    s += ball(P(.95, .2, .3), .3, soft(BRONZE_DK), .2) + ball(P(.95, .2, .72), .2, soft(BRONZE_DK), .2);   // the boy
+    s += ball(P(1.5, -.1, .3), .45, soft('#5f8f45'), .2);
+    const pl = P(3.2, 1.6);   // the round planter and its banyan
+    s += solid(polygon(pl[0], pl[1], 2.0, 18), 0, .55, '#bdb8ae', '#7f9d58') + stick([pl[0], pl[1], .55], [pl[0], pl[1], 4.5], .35, '#7a6352');
+    for (const [dx, dy, r] of [[0, 0, 2.4], [1.4, .8, 1.8], [-1.3, -.6, 1.9]]) s += ball([pl[0] + dx, pl[1] + dy, 5.4], r, soft('#5f8a4c'), .3);
+    s += solid(quad(0, 1, 0, 1.3), 0, .9, '#a8a49c', '#b3afa7');   // the landing before the glass front
+    for (let k = 0; k < 6; k++) s += solid(quad(.02, 1, 1.3 + k * .55, 1.85 + k * .55), 0, .75 - k * .13, '#9a968e', '#a8a49c');   // the steps down
     return s;
   });
 }
@@ -142,4 +154,4 @@ LANDMARKS.push(
   { name: '美食廣場', ids: [], build: foodCourtSign },
 );
 
-TREE_CLEAR.push([16, -95, 3], [92, -46, 3], [122, -68, 3], [170, 84, 2.5], [9.85, -7.3, 7.5], [155, -119.6, 9], [187, -182, 2], [-153, 187, 2], [159, -170, 2]);   // the sculptures and fountains in the open
+TREE_CLEAR.push([16, -95, 3], [92, -46, 3], [122, -68, 3],  [9.85, -7.3, 7.5], [155, -119.6, 9], [187, -182, 2], [-153, 187, 2], [174, -171.6, 3], [176, -170, 3.5], [180, -175, 8]);   // the sculptures and fountains in the open

@@ -52,6 +52,7 @@ js = '''/* ====================== District 7: sports grounds and campus sculptur
 const SPORTS = ''' + json.dumps({'tracks': tracks, 'pitches': pitches, 'sculpt': sculpt}, ensure_ascii=False) + ''';
 // court colours after the user's photos (溜冰場, 排球場, 網球場, 籃球場): green playing areas in a red surround; the roller
 // rink a pale concrete floor inside a red steel railing
+const inPolyK = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const COURT = { tennis: ['#c8694a', '#5f9a68'], basketball: ['#b86a55', '#5f9a68'], volleyball: ['#c8694a', '#5f9a68'], roller_skating: ['#cfcbc4', '#d8d5ce'], '': ['#b9a88f', '#a9b8a0'] };
 // the net across a court's middle (tennis, volleyball): its two posts and the band of net between them
 const NET = { tennis: [.2, 1.0, 1.07], volleyball: [1.5, 2.43, 2.43] };
@@ -65,12 +66,13 @@ function courtNet(r, sport) {
 
 function sportsGrounds() {
   const out = [];
-  for (const t of SPORTS.tracks) out.push(obj(t.outer, .4, () => {
+  const onCampus = r => typeof CAMPUS === 'undefined' || inPolyK(avg(r), CAMPUS);   // off the campus: left out for now (the user)
+  for (const t of SPORTS.tracks) if (onCampus(t.outer)) out.push(obj(t.outer, .4, () => {
     let s = shape(atZ(ccw(t.outer), .16), '#b8553f', .4);                 // red running track
     for (const i of t.inner) s += shape(atZ(ccw(i), .2), '#8fbf6a', .4);   // the grass field
     return s;
   }));
-  for (const p of SPORTS.pitches) out.push(obj(p.r, NET[p.sport] ? 2.6 : 1.2, () => {
+  for (const p of SPORTS.pitches) if (onCampus(p.r)) out.push(obj(p.r, NET[p.sport] ? 2.6 : 1.2, () => {
     const [outer, inner] = COURT[p.sport] || COURT[''], r = ccw(p.r), c = avg(r);
     if (p.sport === 'roller_skating') {   // a plain floor, the railing round it
       let s = shape(atZ(r, .17), inner, .35);
@@ -139,22 +141,22 @@ function grandstand() {
     return s;
   });
 }
+// the main track's four floodlight towers (22 m, at its far ends) and the fence round its pitch
 function floodlights() {
-  const t = SPORTS.tracks.reduce((m, q) => q.outer.length > m.outer.length ? q : m, SPORTS.tracks[0]); if (!t) return null;
+  const T = SPORTS.tracks.filter(q => typeof CAMPUS === 'undefined' || inPolyK(avg(q.outer), CAMPUS)), t = T.reduce((m, q) => q.outer.length > m.outer.length ? q : m, T[0]); if (!t) return null;
   const c = avg(t.outer), far = t.outer.slice().sort((a, b) => Math.hypot(b[0] - c[0], b[1] - c[1]) - Math.hypot(a[0] - c[0], a[1] - c[1]));
   const picks = []; for (const p of far) if (picks.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > 40)) { picks.push(p); if (picks.length === 4) break; }
-  return obj(t.outer, 24, () => {
-    let s = '';
-    for (const p of picks) { const q = [c[0] + (p[0] - c[0]) * 1.06, c[1] + (p[1] - c[1]) * 1.06];
-      s += stick([q[0], q[1], 0], [q[0], q[1], 22], .22, '#9aa0a3'); s += solid(ccw(rect(q[0], q[1], 2.2, .5)), 22, 23.4, '#e8e6df', '#f1efe8'); }
-    for (const i of t.inner) for (let k = 0; k < i.length; k++) s += rail(i[k], i[(k + 1) % i.length], 0, 3, '#3f6f4f');   // fence round the pitch
-    return s;
-  });
+  // each light tower its own part (to move it on the development page); one standing on a court steps back off it
+  const onCourt = q => SPORTS.pitches.some(pc => inPolyK(q, pc.r));
+  const out = picks.map(p => { let k = 1.06, q; do { q = [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]; k -= .02; } while (onCourt(q) && k > .9);
+    return obj(ccw(rect(q[0], q[1], 2.4, 2.4)), 24, () => stick([q[0], q[1], 0], [q[0], q[1], 22], .22, '#9aa0a3') + solid(ccw(rect(q[0], q[1], 2.2, .5)), 22, 23.4, '#e8e6df', '#f1efe8')); });
+  for (const i of t.inner) out.push(obj(ccw(i.slice()), 3.2, () => { let s = ''; for (let k = 0; k < i.length; k++) s += rail(i[k], i[(k + 1) % i.length], 0, 3, '#3f6f4f'); return s; }));   // fence round the pitch
+  return out;
 }
 // basketball hoops at both ends of each court
 function hoops() {
   const out = [];
-  for (const p of SPORTS.pitches) if (p.sport === 'basketball') out.push(obj(p.r, 4, () => {
+  for (const p of SPORTS.pitches) if (p.sport === 'basketball' && (typeof CAMPUS === 'undefined' || inPolyK(avg(p.r), CAMPUS))) out.push(obj(p.r, 4, () => {
     const r = ccw(p.r), c = avg(r); let best = 0, ax = [1, 0];
     for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ax = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } }
     let s = '';

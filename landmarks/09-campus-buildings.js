@@ -12,7 +12,7 @@
      frieze under the eave, a colonnade along one long side (the post office).
    視聽教育館 (w235418115, 2 levels): white walls behind verandas on red columns, red railings upstairs, deep white eaves.
    瀛苑 (w294124677; also 校史館暨張建邦創辦人紀念館): a two-storey white villa, a flat roof with an orange-red parapet edge,
-   a rounded balcony with a white balustrade, a round white planter bowl in front (a later photo the user supplied).
+   a rounded balcony with a white balustrade (a later photo the user supplied; the round bowl in it stands on the lawn by the 宮燈 halls, see gdBowl).
    實棟學人宿舍 (w235418160, w295944880, w295944881): two-storey white houses, a balcony with a balustrade along one
      side, low grey hipped roofs.
    Not drawn by hand (no photo found): 第一、第二風洞實驗館, 黑天鵝展示廳, 五虎崗機車停車場. */
@@ -113,8 +113,6 @@ function yingYuan() {
     let s = solid(toward(c, ring, 1.12), 0, .25, '#b1553e', '#c06048');                          // brick-red terrace
     s += block(ring, .25, h, { facade: 'stucco', wall: '#f3f2ee', top: '#d9d7d0', shop: 'none', floor: F, bay: 3, glass: ['#8c9aa0'], frame: '#6f5a46' }).draw();
     s += solid(toward(c, ring, 1.05), h - .1, h + .35, '#c4693e', '#d9d6cf');                      // the orange-red parapet edge round a flat roof
-    const pl = [bc[0] + nx[0] * 6.5, bc[1] + nx[1] * 6.5];                                          // the round planter bowl in front (校史館 photo)
-    s += loft(atZ(polygon(pl[0], pl[1], .9, 16), 0), atZ(polygon(pl[0], pl[1], 1.7, 16), .75), n => tone(n, soft('#efede6'))) + shape(atZ(polygon(pl[0], pl[1], 1.6, 16), .7), '#7f9d58', .3);
     s += solid(ccw(arc), F - .2, F + .1, '#f4f3ef', '#eceae4');
     for (let k = 0; k < arc.length - 1; k++) s += rail(arc[k], arc[k + 1], F + .1, F + 1);
     return s;

@@ -8,6 +8,7 @@
 const SPORTS = {"tracks": [{"outer": [[-312.95, -93.67], [-309.77, -99.46], [-304.74, -96.7], [-306.12, -103.35], [-305.68, -110.23], [-303.46, -116.76], [-299.63, -122.46], [-294.46, -126.95], [-288.3, -129.94], [-281.58, -131.19], [-274.78, -130.65], [-268.37, -128.33], [-233.53, -109.05], [-228.72, -105.43], [-224.88, -100.77], [-222.25, -95.35], [-220.87, -88.38], [-221.43, -81.3], [-223.91, -74.63], [-227.94, -69.05], [-233.28, -64.73], [-239.57, -61.97], [-241.12, -61.75], [-233.71, -57.68], [-236.91, -51.88]], "inner": [[[-254.48, -69.21], [-248.38, -67.75], [-242.13, -68.34], [-237.21, -70.41], [-233.03, -73.73], [-229.92, -78.07], [-228.28, -82.29], [-227.67, -86.76], [-228.11, -91.24], [-229.71, -95.78], [-232.39, -99.77], [-235.98, -102.97], [-273.48, -123.57], [-278.06, -124.69], [-282.81, -124.66], [-287.4, -123.46], [-293.11, -119.95], [-297.3, -114.7], [-299.45, -108.34], [-299.3, -101.63], [-297.83, -97.16], [-295.32, -93.18], [-291.92, -89.93]]]}, {"outer": [[-305.61, 371.12], [-309.85, 366.15], [-316.07, 366.46], [-322.48, 365.87], [-328.27, 364.08], [-333.5, 362.03], [-338.98, 359.23], [-343.94, 356.08], [-349.44, 351.38], [-353.87, 346.54], [-358.08, 341.01], [-361.42, 335.0], [-363.27, 329.52], [-364.47, 323.92], [-365.17, 318.28], [-364.95, 312.42], [-363.73, 307.24], [-361.83, 302.09], [-355.56, 293.23], [-273.88, 223.83], [-268.57, 221.61], [-262.82, 220.02], [-256.29, 219.6], [-249.6, 219.93], [-243.88, 221.3], [-237.77, 223.39], [-231.87, 225.99], [-226.52, 229.59], [-222.01, 233.91], [-217.95, 238.87], [-214.85, 244.5], [-212.42, 250.08], [-210.28, 255.39], [-208.67, 261.25], [-208.03, 266.43], [-208.43, 271.8], [-200.69, 280.87], [-300.16, 366.44]], "inner": [[[-222.88, 284.31], [-305.62, 355.6], [-311.24, 357.25], [-316.91, 358.0], [-322.91, 357.19], [-328.47, 355.5], [-333.77, 352.74], [-338.39, 349.24], [-342.43, 345.82], [-346.32, 342.01], [-349.73, 337.9], [-352.71, 332.91], [-354.7, 327.42], [-355.93, 321.9], [-356.86, 316.93], [-356.75, 311.44], [-355.13, 305.96], [-352.66, 300.52], [-270.23, 229.87], [-264.52, 228.64], [-259.03, 228.19], [-253.73, 228.71], [-248.28, 230.18], [-243.1, 232.7], [-238.3, 235.81], [-233.54, 239.48], [-229.67, 243.46], [-226.18, 247.27], [-223.3, 252.16], [-221.23, 258.06], [-219.88, 263.83], [-219.14, 268.68], [-218.96, 274.13], [-220.37, 279.2]]]}], "pitches": [{"sport": "tennis", "r": [[56.72, 52.87], [33.62, 24.97], [45.5, 16.22], [68.72, 44.19]]}, {"sport": "volleyball", "r": [[285.91, -284.54], [272.41, -295.54], [277.72, -302.83], [291.48, -291.5]]}, {"sport": "tennis", "r": [[309.82, -311.88], [295.82, -323.99], [319.06, -351.98], [332.56, -339.04]]}, {"sport": "basketball", "r": [[-192.18, 240.74], [-205.62, 252.27], [-227.74, 226.94], [-213.87, 215.47]]}, {"sport": "basketball", "r": [[359.09, -258.08], [341.57, -262.02], [347.18, -285.33], [364.4, -281.19]]}, {"sport": "basketball", "r": [[-205.95, -64.97], [-221.23, -69.48], [-213.61, -95.03], [-198.33, -90.53]]}, {"sport": "roller_skating", "r": [[3.19, 265.62], [5.39, 262.61], [10.68, 253.36], [10.3, 250.81], [-20.34, 237.29], [-25.26, 245.08], [-28.05, 252.69]]}, {"sport": "tennis", "r": [[82.84, 33.41], [59.74, 5.51], [71.63, -3.24], [94.85, 24.73]]}, {"sport": "tennis", "r": [[69.75, 42.93], [46.65, 15.03], [58.54, 6.28], [81.76, 34.24]]}, {"sport": "basketball", "r": [[-227.95, 226.7], [-250.07, 201.37], [-236.21, 189.9], [-214.52, 215.17]]}, {"sport": "volleyball", "r": [[301.38, -303.52], [287.9, -314.53], [293.21, -321.81], [306.97, -310.47]]}, {"sport": "volleyball", "r": [[293.51, -294.5], [280.02, -305.5], [285.33, -312.78], [299.1, -301.45]]}, {"sport": "basketball", "r": [[355.07, -359.39], [330.29, -342.51], [320.51, -354.44], [345.82, -371.12]]}, {"sport": "basketball", "r": [[372.67, -330.09], [360.09, -321.37], [343.08, -344.03], [355.97, -352.82]]}, {"sport": "basketball", "r": [[365.05, -284.27], [347.52, -288.21], [354.61, -316.73], [371.14, -312.7]]}, {"sport": "volleyball", "r": [[310.96, -286.11], [303.24, -291.51], [312.69, -306.39], [320.31, -301.64]]}, {"sport": "volleyball", "r": [[307.67, -270.34], [293.46, -279.81], [298.21, -287.19], [312.36, -277.65]]}], "sculpt": {"tigers": [122.45, 157.94], "dolphin": [16.24, 21.79]}};
 // court colours after the user's photos (溜冰場, 排球場, 網球場, 籃球場): green playing areas in a red surround; the roller
 // rink a pale concrete floor inside a red steel railing
+const inPolyK = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const COURT = { tennis: ['#c8694a', '#5f9a68'], basketball: ['#b86a55', '#5f9a68'], volleyball: ['#c8694a', '#5f9a68'], roller_skating: ['#cfcbc4', '#d8d5ce'], '': ['#b9a88f', '#a9b8a0'] };
 // the net across a court's middle (tennis, volleyball): its two posts and the band of net between them
 const NET = { tennis: [.2, 1.0, 1.07], volleyball: [1.5, 2.43, 2.43] };
@@ -21,12 +22,13 @@ function courtNet(r, sport) {
 
 function sportsGrounds() {
   const out = [];
-  for (const t of SPORTS.tracks) out.push(obj(t.outer, .4, () => {
+  const onCampus = r => typeof CAMPUS === 'undefined' || inPolyK(avg(r), CAMPUS);   // off the campus: left out for now (the user)
+  for (const t of SPORTS.tracks) if (onCampus(t.outer)) out.push(obj(t.outer, .4, () => {
     let s = shape(atZ(ccw(t.outer), .16), '#b8553f', .4);                 // red running track
     for (const i of t.inner) s += shape(atZ(ccw(i), .2), '#8fbf6a', .4);   // the grass field
     return s;
   }));
-  for (const p of SPORTS.pitches) out.push(obj(p.r, NET[p.sport] ? 2.6 : 1.2, () => {
+  for (const p of SPORTS.pitches) if (onCampus(p.r)) out.push(obj(p.r, NET[p.sport] ? 2.6 : 1.2, () => {
     const [outer, inner] = COURT[p.sport] || COURT[''], r = ccw(p.r), c = avg(r);
     if (p.sport === 'roller_skating') {   // a plain floor, the railing round it
       let s = shape(atZ(r, .17), inner, .35);
@@ -95,22 +97,22 @@ function grandstand() {
     return s;
   });
 }
+// the main track's four floodlight towers (22 m, at its far ends) and the fence round its pitch
 function floodlights() {
-  const t = SPORTS.tracks.reduce((m, q) => q.outer.length > m.outer.length ? q : m, SPORTS.tracks[0]); if (!t) return null;
+  const T = SPORTS.tracks.filter(q => typeof CAMPUS === 'undefined' || inPolyK(avg(q.outer), CAMPUS)), t = T.reduce((m, q) => q.outer.length > m.outer.length ? q : m, T[0]); if (!t) return null;
   const c = avg(t.outer), far = t.outer.slice().sort((a, b) => Math.hypot(b[0] - c[0], b[1] - c[1]) - Math.hypot(a[0] - c[0], a[1] - c[1]));
   const picks = []; for (const p of far) if (picks.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > 40)) { picks.push(p); if (picks.length === 4) break; }
-  return obj(t.outer, 24, () => {
-    let s = '';
-    for (const p of picks) { const q = [c[0] + (p[0] - c[0]) * 1.06, c[1] + (p[1] - c[1]) * 1.06];
-      s += stick([q[0], q[1], 0], [q[0], q[1], 22], .22, '#9aa0a3'); s += solid(ccw(rect(q[0], q[1], 2.2, .5)), 22, 23.4, '#e8e6df', '#f1efe8'); }
-    for (const i of t.inner) for (let k = 0; k < i.length; k++) s += rail(i[k], i[(k + 1) % i.length], 0, 3, '#3f6f4f');   // fence round the pitch
-    return s;
-  });
+  // each light tower its own part (to move it on the development page); one standing on a court steps back off it
+  const onCourt = q => SPORTS.pitches.some(pc => inPolyK(q, pc.r));
+  const out = picks.map(p => { let k = 1.06, q; do { q = [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]; k -= .02; } while (onCourt(q) && k > .9);
+    return obj(ccw(rect(q[0], q[1], 2.4, 2.4)), 24, () => stick([q[0], q[1], 0], [q[0], q[1], 22], .22, '#9aa0a3') + solid(ccw(rect(q[0], q[1], 2.2, .5)), 22, 23.4, '#e8e6df', '#f1efe8')); });
+  for (const i of t.inner) out.push(obj(ccw(i.slice()), 3.2, () => { let s = ''; for (let k = 0; k < i.length; k++) s += rail(i[k], i[(k + 1) % i.length], 0, 3, '#3f6f4f'); return s; }));   // fence round the pitch
+  return out;
 }
 // basketball hoops at both ends of each court
 function hoops() {
   const out = [];
-  for (const p of SPORTS.pitches) if (p.sport === 'basketball') out.push(obj(p.r, 4, () => {
+  for (const p of SPORTS.pitches) if (p.sport === 'basketball' && (typeof CAMPUS === 'undefined' || inPolyK(avg(p.r), CAMPUS))) out.push(obj(p.r, 4, () => {
     const r = ccw(p.r), c = avg(r); let best = 0, ax = [1, 0];
     for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ax = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } }
     let s = '';

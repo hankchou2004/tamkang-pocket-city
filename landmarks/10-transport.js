@@ -16,7 +16,7 @@ function busStation() {
   return obj(ccw(f.ring), 3.2, () => {
     let s = solid(ccw([f.P(-L / 2, W / 2 - .6), f.P(L / 2, W / 2 - .6), f.P(L / 2, W / 2), f.P(-L / 2, W / 2)]), 0, 1.4, '#8f8a82', '#9c978e');   // stone wall
     const a = 40 * Math.PI / 180, dir = [ax[0] * Math.cos(a) + (-ax[1]) * Math.sin(a) * back, ax[1] * Math.cos(a) + ax[0] * Math.sin(a) * back];
-    for (let k = 0; k < 5; k++) { const q = f.P(-L / 2 + 5 + k * ((L - 10) / 4), -.6); s += busBus(q[0], q[1], dir); }
+    // the buses stand in the bus park's own bays (busBays in 17-parking.js), the user's note
     return s;
   });
 }

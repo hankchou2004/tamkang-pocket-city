@@ -47,6 +47,25 @@ def campus_zones():
     return campus, zones
 
 
+def car_roads():
+    """The roads a car may drive on (work/osm.json highway = primary … residential, service, unclassified, living_street),
+    as polylines in plot metres, for the NPC cars (proto/maplibre.js): [{kind, p}]."""
+    osm = json.load(open(os.path.join(ROOT, 'work', 'osm.json'), encoding='utf-8'))
+    plot = json.load(open(os.path.join(ROOT, 'work', 'plot.json'), encoding='utf-8'))
+    import math
+    kx, ky = 111320 * math.cos(math.radians(plot['lat'])), 110574
+    cr, sr = math.cos(math.radians(-plot['rotation'])), math.sin(math.radians(-plot['rotation']))
+    P = lambda la, lo: [round((lo - plot['lon']) * kx * cr - (la - plot['lat']) * ky * sr, 2), round((lo - plot['lon']) * kx * sr + (la - plot['lat']) * ky * cr, 2)]
+    ok = {'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'residential', 'service', 'unclassified', 'living_street'}
+    out = []
+    for e in (osm['elements'] if isinstance(osm, dict) else osm):
+        t = e.get('tags', {})
+        if e['type'] != 'way' or t.get('highway') not in ok or t.get('access') in ('no', 'private') and t.get('highway') == 'service' and False: continue
+        g = e.get('geometry')
+        if g and len(g) > 1: out.append({'kind': 'road', 'p': [P(q['lat'], q['lon']) for q in g]})
+    return out
+
+
 def campus_extras(campus, scene):
     """Named things on the campus that neither the scene nor the map's own tiles list (work/osm.json), one entry per name:
     [{name, kind, rings (plot metres), at}]:
@@ -136,7 +155,8 @@ def build_page(site='_site'):
                              'const LIVE_CFG=' + json.dumps(cfg, ensure_ascii=False) + ';' + chr(10) +
                              'const POI_ICONS=' + json.dumps(icons, ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
                              'const PLACE_EDITS=' + json.dumps(edits, ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
-                             'const CAMPUS_EXTRAS=' + json.dumps(campus_extras(campus, scene), ensure_ascii=False, separators=(',', ':')) + ';') +
+                             'const CAMPUS_EXTRAS=' + json.dumps(campus_extras(campus, scene), ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
+                             'const CAR_ROADS=' + json.dumps(car_roads(), separators=(',', ':')) + ';') +
               js(read('proto', 'kit3d.js')) + js(open(lm, encoding='utf-8').read()) + js(read('proto', 'maplibre.js')))
     html = read('proto', 'maplibre.html').replace('<!--BLOCKS-->', blocks)
     for out in (os.path.join(ROOT, site, 'proto', 'maplibre.html'), os.path.join(ROOT, site, 'index.html')):
