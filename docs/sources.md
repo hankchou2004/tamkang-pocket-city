@@ -117,3 +117,25 @@
   https://www.tdri.org.tw/zh-TW/design-resource/CNS16282 . The SVG files are fetched from the index at
   https://icons.odportal.tw/ by tools/fetch_icons.py into work/icons.json. Changed: recoloured (a paper-coloured figure on
   a coloured disc by kind); the shapes are unchanged. The credit shows in the map's attribution.
+
+## Revision: the aircraft on show and the clock tower (photos the user supplied; viewed only, not stored)
+- Places: OpenStreetMap historic=aircraft nodes (CESSNA 206, PL-1, F-100A, C-45) and 鐘塔, way 299619781 (start_date 1983-02).
+- CESSNA 206, PL-1, F-100A (serial 31571): one 2015 photo each. Sizes from the real aircraft (Cessna 206 8.6 m long,
+  11 m span; PL-1 6.1 m, 8.5 m; F-100A 14.4 m, 11.6 m). Interpreted: which way each nose points.
+- UH-1H: a 淡江時報 photo of it being craned in beside the F-100A, and a later photo. Drawn where OpenStreetMap still has
+  the C-45 (no photo of a C-45). Interpreted: its place and heading.
+- 鐘塔: a 2025-02 Street View screenshot and an older photo: five round stone steps, two white concrete slabs, a square
+  clock house with four faces and a jutting cap. Interpreted: the height (read against the five storeys behind), the
+  side the front faces.
+
+## Revision: walls, steps, sculptures, courts and the 覺軒 garden (photos the user supplied; viewed only, not stored)
+- 淡江大學花牆 (5 photos), 三化牆 (4), the campus map board (a Street View screenshot), 克難坡 (5; OSM way 205017628),
+  地球村雕像 (2; OSM node 4492221397), 驚聲廣場 (2), 溜冰場 (2), 排球場 (1), 網球場 (2), 籃球場 (2), 覺軒花園 (9).
+- Interpreted: the flower wall's length, height and curve; the mural's size; which way the wall, mural and board face
+  (toward the nearest road); the global village forms' number and layout; the garden's pond, wall, boulders and pines.
+
+## Revision: gardens, paths and sculptures (photos the user supplied; viewed only, not stored)
+- 宮燈大道 (10), 情人道 (2), 牧羊草坪 (2), 歐式花園 (4), 福園 (6), 海報街 (8), 陽光草坪 (7), 福園金鷹銅雕 (1), 校史館 (1),
+  鳳凰噴水池 (1), 牧羊橋 (1), 黃河母親 (1), 閱讀的少女 (3), 維新勵學碑 (1), 景觀噴泉 (2), 松濤廣場 (1), 美食廣場 (1), 旅者 (4), 溫馨 (2).
+- Places from OpenStreetMap (artwork nodes, the 福園 pond, 鳳凰噴水池, 景觀噴泉, 牧羊橋, 情人道, 海報街, 歐式花園).
+- Interpreted: the gardens' layouts, the sculptures' sizes and the side they face. 牧羊草坪 and 松濤廣場 were already lawns.

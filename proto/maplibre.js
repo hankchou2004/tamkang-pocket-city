@@ -149,6 +149,7 @@ function buildTrees(season) {
   const T = CITY.trees || {}, def = T.default || {};
   for (const [i, tr] of (SCENE.trees || []).entries()) {
     const [x, y, si, extra] = tr, species = extra || (si >= 0 ? SCENE.species[si] : '') || '';
+    if (typeof TREE_CLEAR !== 'undefined' && TREE_CLEAR.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) < r)) continue;   // a landmark's open ground
     const rule = treeRule(species); let look = { ...def };
     if (rule && rule.mix) { const tot = rule.mix.reduce((s, m) => s + (m.share || 1), 0); let h = hashStr('t' + i) % 1000 / 1000 * tot; for (const m of rule.mix) { h -= m.share || 1; if (h <= 0) { look = { ...look, ...m }; break; } } }
     else if (rule) look = { ...look, ...rule };
@@ -399,7 +400,7 @@ function buildPlot() {
       const r = lm.build(), parts = [].concat(r || []).filter(o => o && typeof o.draw === 'function'); for (const o of parts) o.draw();
       for (const id of lm.ids || []) replaced.add(id); LM_COUNT++;
       const key = lm.name.replace(/ w\d+$/, '').replace(/ (beds|lanterns)$/, '').replace(/^操場燈柱與圍網|^籃球架/, '操場與球場');
-      const g = groups.get(key) || { fps: [], h: 0 }; groups.set(key, g);
+      const g = groups.get(key) || { name: key, fps: [], h: 0 }; groups.set(key, g);   // name: to find its view (viewFor)
       for (const p of parts) if (p.fp && p.fp.length > 2) { g.fps.push(p.fp); g.h = Math.max(g.h, p.h || p.z1 || 0); }
     } catch (e) { console.warn('landmark', lm.name, e); }
   }
@@ -410,13 +411,27 @@ function buildPlot() {
     if (b.cut && !isLm) continue;      // cut at the plot's edge: the tiles' whole copy is drawn instead
     for (const id of [b.id, b.of]) { const n = osmNum(id); if (n) plotIds.add(n); }
     if (!isLm) try {
-      const h = genericBuilding(b); PICKS.push({ fps: [b.ring], h });
+      const h = genericBuilding(b); PICKS.push({ name: b.n, fps: [b.ring], h });
       if (b.n && onCampus(b)) { const same = CATALOG.find(c => c.cat === '建築' && c.name === b.n);   // one entry per name: its parts together
         if (same) { same.fps.push(b.ring); same.h = Math.max(same.h || 0, h || 0); } else CATALOG.push({ id: 'b:' + b.id, cat: '建築', name: b.n, kind: b.type === 'yes' ? '建築' : b.type, fps: [b.ring], h }); } }
     catch (e) { console.warn('building', b.id, e); }
   }
   buildFurniture();
   for (const p of SCENE.pois || []) if (p.name && inPoly([p.x, p.y], CAMPUS)) CATALOG.push({ id: 'p:' + p.name + '@' + Math.round(p.x) + ',' + Math.round(p.y), cat: '地點', name: p.name, kind: p.kind, at: [p.x, p.y] });
+  // named things the scene and the tiles leave out (tools/build.py campus_extras, from OpenStreetMap): car and scooter
+  // parks, the aircraft on show, named lawns and squares, 鐘塔. One name can cover areas far apart (D區停車場 lines several
+  // roads): an entry for each bunch of areas within 40 m of one another, so each has its icon
+  for (const k of typeof CAMPUS_EXTRAS !== 'undefined' ? CAMPUS_EXTRAS : []) {
+    if (CATALOG.some(c => c.name === k.name)) continue;
+    if (!k.rings.length) { CATALOG.push({ id: 'k:' + k.name, cat: '地點', name: k.name, kind: k.kind, at: k.at }); continue; }
+    const box = r => { const xs = r.map(p => p[0]), ys = r.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+    const gap = (a, b) => Math.max(0, a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]);
+    const left = k.rings.map(r => ({ r, b: box(r) })), bunches = [];
+    while (left.length) { const g = [left.shift()];
+      for (let grew = true; grew;) { grew = false; for (let i = left.length - 1; i >= 0; i--) if (g.some(q => gap(q.b, left[i].b) < 40)) { g.push(...left.splice(i, 1)); grew = true; } }
+      bunches.push(g.map(q => q.r)); }
+    bunches.forEach((fps, i) => CATALOG.push({ id: 'k:' + k.name + (i ? '#' + i : ''), cat: '地點', name: k.name, kind: k.kind, fps, h: 0 }));
+  }
   sendCatalog(); rebuildBillboards();
   flush();
   buildGlows(); buildMovers(); buildRain();
@@ -553,7 +568,7 @@ function collectTileNames(src) {
   for (const [sl, group] of Object.entries(TILE_LAYERS)) {
     let fs; try { fs = map.querySourceFeatures(src, { sourceLayer: sl }); } catch (_) { continue; }
     for (const f of fs) {
-      const P = f.properties || {}, name = P['name:nonlatin'] || P.name || P['name:latin'] || P.name_en; if (!name) continue;
+      const P = f.properties || {}, name = P.name || P['name:nonlatin'] || P['name:latin'] || P.name_en; if (!name) continue;   // name first: name:nonlatin drops the B of B區停車場
       if (/^(B?\d+F?|\d+F)$/i.test(name.trim())) continue;   // floor names on corridors and stairs inside buildings (1F, 2F, B1)
       const g = f.geometry, pts = g.type === 'Point' ? [g.coordinates] : g.type === 'MultiPoint' ? g.coordinates : g.type === 'LineString' ? g.coordinates
         : g.type === 'MultiLineString' ? g.coordinates.flat() : g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates.flat(2) : [];
@@ -617,15 +632,15 @@ const ICON_RULES = [
   [/博物館|展示廳|展覽廳|藝術中心|校史館|museum|art_gallery\/(?!artwork)/, 'A059'],
   [/音樂廳|劇場|表演廳|theatre/, 'E013'],
   [/會議|茶藝廳/, 'E015'],
-  [/宿舍|學舍|松濤|dormitory|lodging/, 'E003'],
+  [/宿舍|學舍|松濤\d館|dormitory|lodging/, 'E003'],   // 松濤1館…5館, not 松濤廣場
   [/游泳/, 'D002'], [/體育館/, 'D003'], [/網球|tennis/, 'D005'], [/籃球|basketball/, 'D006'],
   [/操場|球場|排球|溜冰|司令臺|running|pitch|stadium/, 'D001'],
   [/機車停車|motorcycle_parking/, 'B017'], [/停車場|parking/, 'B015'],
   [/淡江大學站|bus_stop|bus_station/, 'B007'],
   [/咖啡|鬆餅|cafe/, 'E002'],
   [/餐廳|美食|小小麥|古今中外|restaurant|food_court|deli|fast_food/, 'E001'],
-  [/碑|銅像|銅雕|雕像|里程碑|牆|少女|旅者|溫馨|黃河母親|artwork|memorial|monument/, 'C017'],
-  [/花園|庭園|噴水池|噴泉|休憩|覺軒|福園|瀛苑|亭|廣場|大道|garden|park|shelter|lake/, 'C007'],
+  [/碑|銅像|銅雕|雕像|里程碑|牆|少女|旅者|溫馨|黃河母親|鐘塔|CESSNA|PL-1|F-100|UH-1|C-45|artwork|memorial|monument|aircraft/, 'C017'],
+  [/花園|庭園|噴水池|噴泉|休憩|覺軒|福園|瀛苑|亭|廣場|草坪|大道|克難坡|garden|park|shelter|lake|grass|recreation_ground|square/, 'C007'],
 ];
 const iconFor = it => { const s = it.name + ' ' + (it.kind || ''); const r = ICON_RULES.find(([re]) => re.test(s)); return r ? r[1] : 'A061'; };
 /* the categories (each with its colour: muted, in the map's own palette; the figure is the paper colour) and the hand
@@ -945,10 +960,11 @@ function pickAt(px, py) {
 }
 // a direction in plot coordinates as a compass bearing for the map (plot -> east/north, then clockwise from north)
 const plotBearing = (dx, dy) => Math.atan2(dx * Math.cos(ROT) - dy * Math.sin(ROT), dx * Math.sin(ROT) + dy * Math.cos(ROT)) * 180 / Math.PI;
-// the camera view the 3D page keeps for a landmark (work/city.json views): by its name, else one aimed inside its outline
+// a landmark's own view (work/city.json views): the one whose label is its name (a trailing 一帶 aside), or that lists it
+// in `for`, else one aimed inside its outline. Names must match whole: 教育館 is not 視聽教育館's.
 function viewFor(g) {
-  const V = CITY.views || [], strip = n => String(n || '').replace(/[（(].*$/, '').replace(/一帶$/, '').trim();
-  if (g.name) { const n = strip(g.name), v = V.find(v => strip(v.label) === n) || V.find(v => n.length > 1 && (strip(v.label).includes(n) || n.includes(strip(v.label)))); if (v) return v; }
+  const V = CITY.views || [], n = String(g.name || '').replace(/ w\d+$/, '').trim(), label = s => String(s || '').replace(/一帶$/, '').trim();
+  if (n) { const v = V.find(v => label(v.label) === n) || V.find(v => (v.for || []).includes(n)); if (v) return v; }
   return V.find(v => g.fps && g.fps.some(fp => inPoly([v.camera.x, v.camera.y], fp))) || null;
 }
 // the side a building or place is seen from when it has no view of its own: the nearest road or footpath (where its
@@ -963,14 +979,29 @@ function roadSide(x, y) {
     } }
   return best;
 }
-// fly to a building or place, turned to face its front (a landmark's own view if it has one, else from the nearest road),
-// always from the same distance (FLY_ZOOM); if a building in front would hide it from that side, the next side that shows
-// it is taken (45°, 90°, 135° either way, then from behind). It sits a little below the middle, clear of the title card.
-const FLY_ZOOM = 18.2;
+// what a fly-to frames of a building or group: its biggest part and the parts close to it, linked within 40 m (the six
+// 宮燈教室 wings together; of 操場與球場, spread over the campus, the track and what stands by it)
+function framedParts(g) {
+  if (!g.fps || g.fps.length < 2) return g.fps || null;
+  const box = fp => { const xs = fp.map(p => p[0]), ys = fp.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const gap = (a, b) => Math.max(0, a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]);
+  const parts = g.fps.map(fp => ({ fp, box: box(fp), area: areaOf(fp) })), big = parts.reduce((m, p) => p.area > m.area ? p : m);
+  const keep = [big];
+  for (let grew = true; grew;) { grew = false; for (const p of parts) if (!keep.includes(p) && keep.some(k => gap(k.box, p.box) < 40)) { keep.push(p); grew = true; } }
+  return keep.map(p => p.fp);
+}
+// fly to a building or place, turned to face its front (a landmark's own view if it has one, else from the nearest road).
+// The distance follows its size: it fills about 55% of the screen's shorter side, between FLY_ZOOM_MIN (big ones: the
+// track, the library) and FLY_ZOOM_MAX (a statue, a booth). If a building in front would hide it from that side, the next
+// side that shows it is taken (45°, 90°, 135° either way, then from behind). It sits a little below the middle, clear of
+// the title card.
+const FLY_ZOOM = 18.2, FLY_ZOOM_MIN = 16.9, FLY_ZOOM_MAX = 19.6;
 function flyTo(g) {
-  const pts = g.fps ? g.fps.flat() : [g.at], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const parts = framedParts(g), pts = parts ? parts.flat() : [g.at], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2, h = g.h || 0;
   const r = map.getCanvas().getBoundingClientRect();
+  const span = Math.max(14, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), h * 1.4);
+  const zoom = Math.max(FLY_ZOOM_MIN, Math.min(FLY_ZOOM_MAX, Math.log2(40075016.686 * Math.cos(META.lat * Math.PI / 180) * .55 * Math.min(r.width, r.height) / (512 * span))));
   let bearing = map.getBearing(), pitch = Math.max(40, Math.min(62, 62 - h * .5));
   const v = viewFor(g);
   if (v) { const t = v.camera.yaw * Math.PI / 180; bearing = plotBearing(-Math.cos(t), -Math.sin(t)); pitch = Math.max(30, Math.min(70, 90 - v.camera.pitch)); }
@@ -981,7 +1012,7 @@ function flyTo(g) {
   const spot = [x, y, (g.fps ? h : 0) + 1];   // the top of a building (or just above a place on the ground)
   if (!OCC.grid.size) buildOccluders();
   for (const turn of [0, 45, -45, 90, -90, 135, -135, 180]) if (!occluded(spot[0], spot[1], spot[2], toCamera(bearing + turn))) { bearing += turn; break; }
-  map.flyTo({ center: toLngLat([x, y]), zoom: FLY_ZOOM, bearing, pitch, offset: [0, Math.round(r.height * .06)], duration: 1100 });
+  map.flyTo({ center: toLngLat([x, y]), zoom, bearing, pitch, offset: [0, Math.round(r.height * .06)], duration: 1100 });
 }
 map.on('click', e => { if (pickMe) return pickedMe(e.lngLat); const g = pickAt(e.point.x, e.point.y); if (g) goTo(g); else if (mode === '2d') openIcon(null); });
 // fly to an entry of the campus list: a landmark or building fills the view; a place inside a building flies to that

@@ -4,6 +4,8 @@
    Before writing a new part, look here: reuse keeps the look consistent (see CONTRIBUTING.md). */
 
 const LANDMARKS = [];
+// circles [x, y, r] (plot metres) kept clear of the scene's trees: a landmark standing in the open pushes its own
+const TREE_CLEAR = [];
 
 /* ---------- palette ---------- */
 // 宮燈 palace style: tiled roof, red walls, vermilion columns, stone plinth, painted beams, lanterns

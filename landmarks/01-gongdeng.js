@@ -142,21 +142,69 @@ function bed(r, i) {
 }
 const LANTERN_X = [-61, -50, -39, -28, -18, -8, 2, 13, 24, 34, 44, 55, 66, 77];
 const LANTERN_AT = () => LANTERN_X.map(x => gd([x, 36.3]));
+// 宮燈 lamp posts (ten photos of 宮燈大道 the user supplied, viewed only, not stored): a tall white post, about 5.5 m, with a
+// crossbar near the top carrying a square palace lantern at each end, white panels in a dark frame under a small dark
+// cap, a short finial above the bar. The height and the lanterns' size are read against the people in the photos.
 function palaceLantern([x, y]) {
-  const d = gdAx([1, 0]);   // the crossbar runs along the avenue
-  return obj(frame([x, y], d, 1.6, .6).ring, 3.9, () => {
-    const lit = !!SEASON.night, glow = lit ? LIT_LANTERN : LANTERN;
-    let s = lit ? lightPool(x, y, 3.2, '#ffe7a8', .45) : '';
-    s += stick([x, y, 0], [x, y, .25], .2, '#b9b3a6') + stick([x, y, .25], [x, y, 3.75], .09, POST);
-    s += stick([x - d[0] * .65, y - d[1] * .65, 3.55], [x + d[0] * .65, y + d[1] * .65, 3.55], .05, POST) + ball([x, y, 3.82], .1, soft(POST), .3);
-    for (const k of [-.55, .55]) {
-      const cx = x + d[0] * k, cy = y + d[1] * k, top = 3.45, h = .55;
-      s += edge([cx, cy, 3.55], [cx, cy, top], '#3c3a36', .05);
-      s += loft(atZ(polygon(cx, cy, .17, 6), top - h), atZ(polygon(cx, cy, .2, 6), top - h * .5), n => lit ? glow : tone(n, soft(glow)));
-      s += loft(atZ(polygon(cx, cy, .2, 6), top - h * .5), atZ(polygon(cx, cy, .15, 6), top), n => lit ? glow : tone(n, soft(glow)));
-      s += shape(atZ(polygon(cx, cy, .17, 6), top + .01), '#3c3a36', .3);
-      s += stick([cx, cy, top - h - .02], [cx, cy, top - h - .22], .03, '#b8483b');   // tassel
+  const d = gdAx([1, 0]), n = [-d[1], d[0]];   // the crossbar runs along the avenue
+  return obj(frame([x, y], d, 1.8, .6).ring, 6.0, () => {
+    const lit = !!SEASON.night, glow = lit ? LIT_LANTERN : LANTERN, FRAME = '#3c3a36';
+    let s = lit ? lightPool(x, y, 3.6, '#ffe7a8', .45) : '';
+    s += stick([x, y, 0], [x, y, .3], .22, '#b9b3a6') + stick([x, y, .3], [x, y, 5.5], .1, POST);
+    s += stick([x - d[0] * .8, y - d[1] * .8, 5.25], [x + d[0] * .8, y + d[1] * .8, 5.25], .06, POST) + stick([x, y, 5.5], [x, y, 5.85], .04, POST) + ball([x, y, 5.9], .08, soft(POST), .3);
+    for (const k of [-.75, .75]) {
+      const cx = x + d[0] * k, cy = y + d[1] * k, top = 5.2, h = .62, w = .24;
+      const sq = (r, z) => [[cx - d[0] * r - n[0] * r, cy - d[1] * r - n[1] * r, z], [cx + d[0] * r - n[0] * r, cy + d[1] * r - n[1] * r, z], [cx + d[0] * r + n[0] * r, cy + d[1] * r + n[1] * r, z], [cx - d[0] * r + n[0] * r, cy - d[1] * r + n[1] * r, z]];
+      s += loft(sq(w, top - h), sq(w, top - .08), nn => lit ? glow : tone(nn, soft(glow)));                    // the panels
+      for (const p of sq(w + .01, 0)) s += edge([p[0], p[1], top - h], [p[0], p[1], top - .08], FRAME, .06);  // the frame's corners
+      s += loft(sq(w + .06, top - .08), sq(.05, top + .1), nn => tone(nn, soft(FRAME))) + shape(sq(w, top - h - .01).reverse(), FRAME, .2);   // cap and base
     }
+    return s;
+  });
+}
+
+/* 覺軒花園 (nine photos the user supplied, viewed only, not stored): around the hall, covered corridors on red columns
+   under grey tile roofs with red railings, a red garden wall capped with grey tiles and pierced by a moon gate, a pond
+   edged with rocks, big white boulders on the lawn and pines pruned into cloud-like pads. The corridor follows the
+   zigzag OSM outline w971535311; the pond, the wall with its moon gate, the boulders and the pines are placed by eye
+   (示意): the map has none of them. */
+const JX_CORRIDOR = 'w971535311';
+function jxCorridor() {
+  const b = findBuilding(JX_CORRIDOR); if (!b) return null;
+  const ring = ccw(b.ring), c = b.obb.c, H = 2.7;
+  return obj(ring, H + 1.2, () => {
+    let s = solid(ring, 0, .3, PLINTH, PLINTH_TOP);
+    const inner = toward(c, ring, .9);
+    for (const p of inner) s += stick([p[0], p[1], .3], [p[0], p[1], H], .14, COLUMN);
+    for (let i = 0; i < inner.length; i++) s += rail([...inner[i], 0], [...inner[(i + 1) % inner.length], 0], .3, .85, COLUMN);
+    s += solid(toward(c, ring, 1.12), H, H + .25, BEAM, BEAM) + loft(atZ(toward(c, ring, 1.12), H + .25), atZ(toward(c, ring, .55), H + 1.0), n => tone(n, soft(ROOF)));
+    return s + shape(atZ(toward(c, ring, .55), H + 1.0), ROOF, .4);
+  });
+}
+function jxGardenBits() {
+  const pond = [-138.5, 108], ax = [.7061, -.7081];   // in 覺軒花園's outline (OSM), north of the hall
+  const P = (s, t) => [pond[0] + ax[0] * s - ax[1] * t, pond[1] + ax[1] * s + ax[0] * t];
+  const outline = Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2, r = 1 + .18 * Math.sin(a * 3 + 1); return P(Math.cos(a) * 6.5 * r, Math.sin(a) * 3.8 * r); });
+  return obj(polygon(pond[0], pond[1], 9, 10), 3, () => {
+    let s = shape(atZ(ccw(outline), .12), '#6f9a94', .4);   // the pond
+    outline.forEach((p, i) => { if (i % 2 === 0) s += boulder(p, ax, 1.3, 1.0, .6 + (i % 3) * .2, '#9c978c', i + 3); });
+    for (const [sx, tx, k] of [[-11, -4, 1], [9, 5, 2], [-4, 8, 3]]) s += boulder(P(sx, tx), ax, 2.6, 1.8, 1.4, '#ecebe6', k + 11);   // white boulders
+    for (const [sx, tx] of [[-8, 6], [6, -6], [12, 1]]) {   // cloud-pruned pines
+      const q = P(sx, tx); s += stick([q[0], q[1], 0], [q[0], q[1], 2.6], .12, '#7a5f4a');
+      for (const [dz, r, o] of [[1.4, .8, .6], [2.1, .7, -.5], [2.8, .6, 0]]) s += ball([q[0] + o * .5, q[1] - o * .3, dz], r, soft('#3f6b45'), .3);
+    }
+    return s;
+  });
+}
+function jxMoonGateWall() {
+  const c = [-157.5, 84], f = [.7081, .7061], u = [-f[1], f[0]], L = 12, H = 3.0;
+  const P = (a, b) => [c[0] + u[0] * a + f[0] * b, c[1] + u[1] * a + f[1] * b];
+  const fp = ccw([P(-L / 2, -.2), P(L / 2, -.2), P(L / 2, .2), P(-L / 2, .2)]);
+  return obj(fp, H + .6, () => {
+    let s = solid(fp, 0, H, RED_WALL, RED_WALL) + solid(ccw([P(-L / 2 - .2, -.35), P(L / 2 + .2, -.35), P(L / 2 + .2, .35), P(-L / 2 - .2, .35)]), H, H + .25, ROOF, ROOF);
+    const ring = (b) => Array.from({ length: 20 }, (_, i) => { const a = -Math.PI / 2 + i / 19 * Math.PI * 2; const q = P(Math.cos(a) * 1.15, b); return [q[0], q[1], 1.35 + Math.sin(a) * 1.15]; });
+    for (const b of [.22, -.22]) { const r = ring(b); for (let i = 0; i < r.length - 1; i++) s += stick(r[i], r[i + 1], .06, '#efe6d6'); }   // the moon gate's white rim
+    s += shape([...ring(.23)].map(p => p), '#4a3f3a', 0);   // the opening, seen dark
     return s;
   });
 }
@@ -165,6 +213,7 @@ LANDMARKS.push(
   ...['w235418120', 'w235418122', 'w235418126', 'w235418131', 'w964275336', 'w964276465'].map(id => ({ name: '宮燈教室 ' + id, ids: [id], build: () => wing(id) })),
   { name: '行政大樓', ids: ['w235418117'], build: adminBuilding },
   { name: '覺軒', ids: ['w294124216'], build: chuehHsuan },
+  { name: '覺軒花園', ids: [JX_CORRIDOR], build: () => [jxCorridor(), jxGardenBits(), jxMoonGateWall()].filter(Boolean) },
   { name: '白樓', ids: ['w294123966'], build: whiteHall },
   ...['w294617132', 'w295320454', 'w295320455'].map(id => ({ name: '亭 ' + id, ids: [id], build: () => pavilion(id) })),
   { name: '宮燈大道 beds', ids: [], build: () => findBeds().map((r, i) => bed(r, i)) },

@@ -1,8 +1,8 @@
 /* ====================== District 8: 驚聲銅像廣場 ======================
    OSM: the plaza outline w235418102 (a circle about 35 m across) and the statue node 4502075222 (驚聲銅像).
    A photo the user supplied: a round plaza of grey cobbles laid in concentric rings, a ring of white pebbles at its
-   edge, low stepped stone seating on one side, the dark statue on a dark pedestal at the end of the steps, and tall
-   palms behind. Which side the steps take and how many rows there are are read by eye from the photo (illustrative). */
+   edge, low stone steps all the way round it (the user's note, and two later photos), the dark statue on a dark pedestal at
+   its edge, and tall palms behind. The number and height of the steps are read by eye from the photos (illustrative). */
 const JS_PLAZA = { c: [-178.1, 174.5], r: 17.2, statue: [-168.4, 166.3] };
 function chingShengPlaza() {
   const { c, r, statue } = JS_PLAZA, [x, y] = c;
@@ -15,7 +15,7 @@ function chingShengPlaza() {
     let s = shape(atZ(polygon(x, y, r + .6, 48), .2), '#e9e6df', .3);                         // white pebble edge
     s += shape(atZ(polygon(x, y, r, 48), .23), '#a9a298', .4);                                 // cobbles
     for (const k of [.82, .62, .42, .22]) s += shape(atZ(polygon(x, y, r * k, 40), .24), k === .62 || k === .22 ? '#bbb4a9' : '#a59e93', .25);
-    for (let k = 0; k < 5; k++) s += solid(arc(r + 1 + k * 1.1, r + 2.1 + k * 1.1, mid - span, mid + span), 0, .45 * (k + 1), '#c9c5bd', '#d6d2ca');   // stepped seats
+    for (let k = 0; k < 4; k++) s += solid(arc(r + .7 + k * 1.0, r + 1.7 + k * 1.0, 0, Math.PI * 2, 48), 0, .22 * (k + 1), '#c9c5bd', '#d6d2ca');   // the steps, all the way round
     s += solid(ccw(rect(statue[0], statue[1], 1.4, 1.4)), 0, 1.6, '#3f3b38', '#4a4643');          // pedestal
     s += stick([statue[0], statue[1], 1.6], [statue[0], statue[1], 3.4], .32, '#3a3633') + ball([statue[0], statue[1], 3.65], .26, soft('#3a3633'), .3);
     for (let k = 0; k < 5; k++) {                                                              // palms behind the steps

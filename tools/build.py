@@ -47,6 +47,56 @@ def campus_zones():
     return campus, zones
 
 
+def campus_extras(campus, scene):
+    """Named things on the campus that neither the scene nor the map's own tiles list (work/osm.json), one entry per name:
+    [{name, kind, rings (plot metres), at}]:
+      - car, scooter and bicycle parks (amenity=parking / motorcycle_parking / bicycle_parking): the tiles name only some
+        of them, and drop the letter of B區停車場;
+      - the aircraft on show (historic=aircraft: C-45, F-100A…);
+      - named lawns and squares (landuse=grass / recreation_ground, place=square, leisure=common): 牧羊草坪, 水舞廣場…;
+      - named buildings the scene left out (鐘塔, mapped on a layer of its own)."""
+    in_scene = {b['id'] for b in scene['buildings']} | {b.get('of') for b in scene['buildings']}
+    osm = json.load(open(os.path.join(ROOT, 'work', 'osm.json'), encoding='utf-8'))
+    plot = json.load(open(os.path.join(ROOT, 'work', 'plot.json'), encoding='utf-8'))
+    import math
+    kx, ky = 111320 * math.cos(math.radians(plot['lat'])), 110574
+    cr, sr = math.cos(math.radians(-plot['rotation'])), math.sin(math.radians(-plot['rotation']))
+    def P(lat, lon):
+        x, y = (lon - plot['lon']) * kx, (lat - plot['lat']) * ky
+        return [round(x * cr - y * sr, 2), round(x * sr + y * cr, 2)]
+    def inside(p, ring):
+        c = False
+        for i in range(len(ring)):
+            a, b = ring[i], ring[i - 1]
+            if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]: c = not c
+        return c
+    els = osm['elements'] if isinstance(osm, dict) else osm
+    nodes = {e['id']: e for e in els if e['type'] == 'node'}
+    out = {}
+    for e in els:
+        t = e.get('tags', {})
+        if not t.get('name') or (t.get('highway') and not t.get('area')): continue
+        kind = (t.get('amenity') if t.get('amenity') in ('parking', 'motorcycle_parking', 'bicycle_parking') else
+                'aircraft' if t.get('historic') == 'aircraft' else
+                t.get('landuse') if t.get('landuse') in ('grass', 'recreation_ground') else
+                'square' if t.get('place') == 'square' or t.get('leisure') == 'common' else
+                (t.get('man_made') or 'building') if 'building' in t and e['type'] == 'way' and 'w%d' % e['id'] not in in_scene else None)
+        if not kind: continue
+        if e['type'] == 'node': ring, at = None, P(e['lat'], e['lon'])
+        elif not e.get('geometry') and e.get('bounds'):   # a relation: the middle of its bounds
+            b = e['bounds']; ring, at = None, P((b['minlat'] + b['maxlat']) / 2, (b['minlon'] + b['maxlon']) / 2)
+        else:
+            pts = e.get('geometry') or [nodes[n] for n in e.get('nodes', []) if n in nodes]   # Overpass gives the ways' points as geometry
+            if len(pts) < 3: continue
+            ring = [P(p['lat'], p['lon']) for p in pts]
+            if ring[0] == ring[-1]: ring = ring[:-1]
+            at = [round(sum(p[0] for p in ring) / len(ring), 2), round(sum(p[1] for p in ring) / len(ring), 2)]
+        if not inside(at, campus): continue
+        g = out.setdefault(t['name'], {'name': t['name'], 'kind': kind, 'rings': [], 'at': at})
+        if ring: g['rings'].append(ring)
+    return list(out.values())
+
+
 def building_status():
     """docs/buildings.md as {name: {status, note}} for the development page's list: 照片 (drawn after photos, close to the
     real building), 文字 / 部分示意 / 示意 (drawn, partly or wholly assumed). A row naming several things (a、b) gives each."""
@@ -85,7 +135,8 @@ def build_page(site='_site'):
                              'const ZONES=' + json.dumps(zones, ensure_ascii=False) + ';' + chr(10) +
                              'const LIVE_CFG=' + json.dumps(cfg, ensure_ascii=False) + ';' + chr(10) +
                              'const POI_ICONS=' + json.dumps(icons, ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
-                             'const PLACE_EDITS=' + json.dumps(edits, ensure_ascii=False, separators=(',', ':')) + ';') +
+                             'const PLACE_EDITS=' + json.dumps(edits, ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
+                             'const CAMPUS_EXTRAS=' + json.dumps(campus_extras(campus, scene), ensure_ascii=False, separators=(',', ':')) + ';') +
               js(read('proto', 'kit3d.js')) + js(open(lm, encoding='utf-8').read()) + js(read('proto', 'maplibre.js')))
     html = read('proto', 'maplibre.html').replace('<!--BLOCKS-->', blocks)
     for out in (os.path.join(ROOT, site, 'proto', 'maplibre.html'), os.path.join(ROOT, site, 'index.html')):
