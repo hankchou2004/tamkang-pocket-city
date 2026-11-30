@@ -45,6 +45,7 @@
 ## District 4: 海事博物館, 書卷廣場, 文學館 area
 - 維基百科〈淡江大學海事博物館〉 https://zh.wikipedia.org/wiki/淡江大學海事博物館 — 外觀為船型建築；前身商船學館，張榮發捐資興建；
   1990年6月6日開館；一至三樓展示.
+- 海事博物館天橋：使用者提供的兩張 Google 街景截圖（只看不存）；位置取自 OpenStreetMap 人行天橋線（footway, bridge）。
 - 淡江時報 第698期 https://tkutimes.az.tku.edu.tw/fdoc/17384.doc — 書卷廣場：四片不對稱的白色竹卷；校友林貴榮建築師設計；暱稱蛋捲廣場；四周草地.
 - 淡江時報 第757期 https://tkutimes.az.tku.edu.tw/fdoc/20487.doc — 圖書館對面草地上的白色雕塑，象徵古代的簡冊.
 - 淡江時報 第1229期 https://tkutimes.az.tku.edu.tw/fdoc/59687.doc — 景觀改善工程落成；俯瞰外型如轉動的馬達；外圍花崗石.
@@ -129,6 +130,7 @@
   side the front faces.
 
 ## Revision: walls, steps, sculptures, courts and the 覺軒 garden (photos the user supplied; viewed only, not stored)
+- 驚聲銅像廣場 road side (a Street View screenshot from the swimming pool side, 2026-11; viewed only); E區停車場 (two Street View screenshots, 2025-02; viewed only).
 - 淡江大學花牆 (5 photos), 三化牆 (4), the campus map board (a Street View screenshot), 克難坡 (5; OSM way 205017628),
   地球村雕像 (2; OSM node 4492221397), 驚聲廣場 (2), 溜冰場 (2), 排球場 (1), 網球場 (2), 籃球場 (2), 覺軒花園 (9).
 - Interpreted: the flower wall's length, height and curve; the mural's size; which way the wall, mural and board face
@@ -139,3 +141,6 @@
   鳳凰噴水池 (1), 牧羊橋 (1), 黃河母親 (1), 閱讀的少女 (3), 維新勵學碑 (1), 景觀噴泉 (2), 松濤廣場 (1), 美食廣場 (1), 旅者 (4), 溫馨 (2).
 - Places from OpenStreetMap (artwork nodes, the 福園 pond, 鳳凰噴水池, 景觀噴泉, 牧羊橋, 情人道, 海報街, 歐式花園).
 - Interpreted: the gardens' layouts, the sculptures' sizes and the side they face. 牧羊草坪 and 松濤廣場 were already lawns.
+
+## 公車路線
+- 756、紅27、紅28 的路線與站牌：OpenStreetMap 公車路線關聯（route=bus），經 Overpass API 由 tools/bus_routes.py 抓取到 work/bus_routes.json（© OpenStreetMap contributors, ODbL）。

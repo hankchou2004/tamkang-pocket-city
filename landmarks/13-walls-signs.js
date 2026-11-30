@@ -90,19 +90,23 @@ function campusMapBoard() {
 // treads between low stone curbs, a red steel handrail down the middle, trees and slope on both sides. The real campus
 // is on a hill and the map is flat, so the flight is drawn flat: its treads as bands on the ground, the curbs and the
 // red rail at their own height. Its width, about 4.5 m, is read from the photos.
-for (let k = 0; k <= 15; k++) TREE_CLEAR.push([-206.3 + (-260.0 + 206.3) * k / 15, 157.1 + (130.9 - 157.1) * k / 15, 3.2]);   // no tree on the steps
+// The two flights, either side of 水源街一段83巷 (the user's note), are parts of their own; where they lie is where the
+// user had placed the whole flight on the development page (turned 5°, 95% long), now written in here.
+const KN_A = [-208.28, 156.26], KN_B = [-256.94, 127.02];
+for (let k = 0; k <= 15; k++) TREE_CLEAR.push([KN_A[0] + (KN_B[0] - KN_A[0]) * k / 15, KN_A[1] + (KN_B[1] - KN_A[1]) * k / 15, 3.2]);   // no tree on the steps
 function kenanSteps() {
-  const a = [-206.3, 157.1], b = [-260.0, 130.9], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ax = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-ax[1], ax[0]], W = 4.5;
+  const a = KN_A, b = KN_B, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ax = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-ax[1], ax[0]], W = 4.5;
   const P = (s, t, z = 0) => [a[0] + ax[0] * s + n[0] * t, a[1] + ax[1] * s + n[1] * t, z];
   const band = (s0, s1, t0, t1) => ccw([P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)].map(p => p.slice(0, 2)));
-  return obj(band(0, L, -W / 2 - .5, W / 2 + .5), 1.2, () => {
-    let out = solid(band(0, L, -W / 2, W / 2), 0, .06, '#8f8b84', '#9b978f');
-    for (let k = 0; k < L / .42; k++) { const s0 = k * .42; out += shape([P(s0, -W / 2, .07), P(s0 + .06, -W / 2, .07), P(s0 + .06, W / 2, .07), P(s0, W / 2, .07)].reverse(), '#7c7871', 0); }   // the tread edges
-    for (const t of [-1, 1]) out += solid(band(0, L, t * W / 2, t * (W / 2 + .45)), 0, .45, '#a39f97', '#b3afa7');                               // the curbs
-    out += stick(P(0, 0, .95), P(L, 0, .95), .05, '#c8352c');                                                                                      // the red rail
-    for (let s0 = 0; s0 <= L; s0 += 2.4) out += stick(P(s0, 0, .06), P(s0, 0, .95), .035, '#c8352c');
+  const FLIGHTS = [[0, 40.95], [43.8, L]];   // a gap of about 3 m where the lane's line crosses (read from the map)
+  return FLIGHTS.map(([f0, f1]) => obj(band(f0, f1, -W / 2 - .5, W / 2 + .5), 1.2, () => {
+    let out = solid(band(f0, f1, -W / 2, W / 2), 0, .06, '#8f8b84', '#9b978f');
+    for (let s0 = f0; s0 < f1 - .06; s0 += .42) out += shape([P(s0, -W / 2, .07), P(s0 + .06, -W / 2, .07), P(s0 + .06, W / 2, .07), P(s0, W / 2, .07)].reverse(), '#7c7871', 0);   // the tread edges
+    for (const t of [-1, 1]) out += solid(band(f0, f1, t * W / 2, t * (W / 2 + .45)), 0, .45, '#a39f97', '#b3afa7');                           // the curbs
+    out += stick(P(f0 + .3, 0, .95), P(f1 - .3, 0, .95), .05, '#c8352c');                                                                    // the red rail
+    for (let s0 = f0 + .3; s0 <= f1 - .3 + 1e-6; s0 += Math.max(1, (f1 - f0 - .6) / Math.max(1, Math.round((f1 - f0 - .6) / 2.4)))) out += stick(P(s0, 0, .06), P(s0, 0, .95), .035, '#c8352c');
     return out;
-  });
+  }));
 }
 
 // 地球村雕像 (OSM node 4492221397, two photos): in the garden in front of 紹謨紀念游泳館's glass front, a group of polished

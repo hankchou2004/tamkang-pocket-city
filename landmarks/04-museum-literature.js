@@ -103,8 +103,38 @@ function sidiBouSaid() {
   });
 }
 
+// 海事博物館天橋, after two Street View screenshots the user supplied (viewed only, not stored): a steel footbridge with a
+// green deck and stainless railings, on a grey steel girder and thin round columns, from the museum's raised side over
+// the lower driveway, then sloping down to the road as a ramp between two low stone posts. Its line is the OSM footway
+// (a bridge, tile feature 2804252490) as the user shortened it on the development page; the deck height (about 3 m),
+// where the slope begins and the columns are read by eye from the screenshots (推定). The map is flat, so the ramp
+// comes down to the ground at the road end.
+const MB_A = [186.3, 33.6], MB_B = [168.1, 9.1], MB_S0 = .5, MB_S1 = 24.9, MB_FLAT = 13;   // along the line: deck from S0 to S1, level to FLAT
+function museumBridge() {
+  const L = Math.hypot(MB_B[0] - MB_A[0], MB_B[1] - MB_A[1]), u = [(MB_B[0] - MB_A[0]) / L, (MB_B[1] - MB_A[1]) / L], n = [-u[1], u[0]], W = 2.2, H = 3;
+  const P = (sv, t) => [MB_A[0] + u[0] * sv + n[0] * t, MB_A[1] + u[1] * sv + n[1] * t];
+  const z = sv => sv <= MB_FLAT ? H : Math.max(.15, H - (H - .15) * (sv - MB_FLAT) / (MB_S1 - MB_FLAT));
+  const STEEL = '#c9cdd0', DECK = '#5e8f68', GIRDER = '#6a6f72';
+  return obj(ccw([P(MB_S0, -W / 2 - .3), P(MB_S1 + .6, -W / 2 - .3), P(MB_S1 + .6, W / 2 + .3), P(MB_S0, W / 2 + .3)]), H + 1.3, () => {
+    let out = solid(ccw([P(MB_S0, -W / 2), P(MB_FLAT, -W / 2), P(MB_FLAT, W / 2), P(MB_S0, W / 2)]), H - .18, H, GIRDER, DECK);   // the level deck
+    out += solid(ccw([P(MB_S0, -W / 2 + .3), P(MB_FLAT, -W / 2 + .3), P(MB_FLAT, W / 2 - .3), P(MB_S0, W / 2 - .3)]), H - .7, H - .18, GIRDER, GIRDER);   // the girder under it
+    const N = 8;   // the ramp, in short sloping pieces
+    for (let k = 0; k < N; k++) { const s0 = MB_FLAT + (MB_S1 - MB_FLAT) * k / N, s1 = MB_FLAT + (MB_S1 - MB_FLAT) * (k + 1) / N;
+      const top = [[...P(s0, -W / 2), z(s0)], [...P(s1, -W / 2), z(s1)], [...P(s1, W / 2), z(s1)], [...P(s0, W / 2), z(s0)]];
+      out += shape(top, DECK, .2) + shape(top.map(q => [q[0], q[1], Math.max(0, q[2] - .25)]).reverse(), GIRDER, .1);
+      for (const t of [-1, 1]) out += shape([[...P(s0, t * W / 2), Math.max(0, z(s0) - .25)], [...P(s1, t * W / 2), Math.max(0, z(s1) - .25)], [...P(s1, t * W / 2), z(s1)], [...P(s0, t * W / 2), z(s0)]], GIRDER, .1);
+      for (const t of [-1, 1]) out += rail(P(s0, t * (W / 2 - .05)), P(s1, t * (W / 2 - .05)), (z(s0) + z(s1)) / 2, (z(s0) + z(s1)) / 2 + 1.05, STEEL);
+    }
+    for (const t of [-1, 1]) out += rail(P(MB_S0, t * (W / 2 - .05)), P(MB_FLAT, t * (W / 2 - .05)), H, H + 1.1, STEEL);   // railings along the level part
+    for (const sv of [4.5, 9, MB_FLAT, MB_FLAT + 4.5]) for (const t of [-.6, .6]) { const q = P(sv, t); out += stick([q[0], q[1], 0], [q[0], q[1], z(sv) - .25], .1, GIRDER); }   // columns
+    for (const t of [-1, 1]) { const q = P(MB_S1 + .3, t * (W / 2 + .45)); out += solid(ccw([[q[0] - .3, q[1] - .3], [q[0] + .3, q[1] - .3], [q[0] + .3, q[1] + .3], [q[0] - .3, q[1] + .3]]), 0, .75, '#8f8b84', '#9d998f'); }   // the stone posts by the road
+    return out;
+  });
+}
+
 LANDMARKS.push(
   { name: '海事博物館', ids: [MUSEUM], build: maritimeMuseum },
+  { name: '海事博物館天橋', ids: [], build: museumBridge },
   { name: '書卷廣場', ids: [], build: scrollPlaza },
   { name: '文學館', ids: [LIT_HALL], build: plainHall(LIT_HALL, 6, 3.6, { facade: 'apartment', wall: '#d8b296', top: '#d6d1c6', bay: 3.2, glass: GLASS, frame: '#f4f2ec', trim: '#f4f2ec', balcony: 'some' }) },
   { name: '鍾靈化學館', ids: [CHEM], build: chungLing },

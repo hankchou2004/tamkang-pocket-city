@@ -23,6 +23,7 @@ python tools/build.py --check <x>,<y>          # 六個方向加正上方，白�
 python tools/list_famous.py                    # 列出地標用到的建築編號與名稱
 python tools/district_viz.py <x> <y> <半徑> out.svg   # 畫出一帶的輪廓與編號
 python tools/fetch_icons.py                    # 重新抓 2D 圖標到 work/icons.json
+python tools/bus_routes.py                     # 重新抓 756、紅27、紅28 公車路線到 work/bus_routes.json（開發頁「公車路線」）
 ```
 
 - **環境需求**：建置只要 Python 3.9 以上。截圖要 Node 22 以上和 Chrome，找不到 Chrome 時設定環境變數 `CHROME`。

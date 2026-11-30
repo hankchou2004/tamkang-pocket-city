@@ -64,26 +64,29 @@ function songtao1() {
   });
 }
 
-// 松濤2館: white six-storey hall; the 文錙藝術中心 glass box sits in the notch on its NE face (cf. Commons photo)
+// 松濤2館 and 文錙藝術中心. The OSM outline has a part 20 m wide that stands 4 m out from the north-east face: that is the
+// art centre's two-storey glass box (the user's photo, marked: 松濤 to the left of and above the box, the glass box in the
+// middle, the open ground going down to the food court on its right). The hall rises behind the box, its face set back on
+// the line of the rest of that side; the box's height and the set-back face are read from the photo (推定).
+const WZ = { A: [171.9, -176.0], R: [-.79, .61], n: [.613, .79], W: 20.3, D: 4 };   // the box: from A, W to the right (R), D out (n)
+const wzP = (r, f) => [WZ.A[0] + WZ.R[0] * r + WZ.n[0] * f, WZ.A[1] + WZ.R[1] * r + WZ.n[1] * f];
 function songtao2() {
   const b = findBuilding(ST2); if (!b) return null;
-  const ring = ccw(b.ring), F = 3.2, h = 6 * F;
-  const A = [171.9, -176.0], B = [187.0, -187.7], n = [.613, .79], D = 4;   // notch edge from OSM, box depth (interpreted)
-  const hall = { svg: () => block(ring, 0, h, { facade: 'office', wall: ST_WHITE, top: '#dad7cf', shop: 'none', floor: F, bay: 3.2, glass: ['#4f5a5e', '#58646a'], frame: '#d9d6ce', trim: '#f6f5f1' }).draw() +
-      solarArray([164, -186], [.613, .79], 12, 9, h) + solarArray([136, -192], [-.7316, -.6817], 12, 7, h) };
+  const F = 3.2, h = 6 * F, near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < .6;
+  // the hall: the outline without the box (its two outer corners dropped, the corner at the box's right end put back)
+  const out = []; for (const p of b.ring) { if (near(p, wzP(0, WZ.D)) || near(p, [158.3, -160.3])) { if (!out.some(q => near(q, wzP(WZ.W, 0)))) out.push(wzP(WZ.W, 0)); continue; } out.push(p); }
+  const ring = ccw(out), box = ccw([wzP(0, 0), wzP(WZ.W, 0), wzP(WZ.W, WZ.D), wzP(0, WZ.D)]);
+  const hall = () => block(ring, 0, h, { facade: 'office', wall: ST_WHITE, top: '#dad7cf', shop: 'none', floor: F, bay: 3.2, glass: ['#4f5a5e', '#58646a'], frame: '#d9d6ce', trim: '#f6f5f1' }).draw() +
+      solarArray([164, -186], [.613, .79], 12, 9, h) + solarArray([136, -192], [-.7316, -.6817], 12, 7, h);
   const PANELS = ['#4f615c', '#56685f', '#4a5a57', '#5a6c64', '#4f615c', '#56685f'];   // dark green-grey glass (photos 2022-2026)
-  const box = { svg: () => {
+  const glass = () => {
     let s = '';
-    for (let k = 0; k < PANELS.length; k++) {
-      const t0 = k / PANELS.length, t1 = (k + 1) / PANELS.length, P = t => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
-      const a = P(t0), c = P(t1), fp = ccw([a, c, [c[0] + n[0] * D, c[1] + n[1] * D], [a[0] + n[0] * D, a[1] + n[1] * D]]);
-      s += loft(atZ(fp, 0), atZ(fp, 7.6), nn => tone(nn, soft(PANELS[k])));
-    }
-    const all = ccw([A, B, [B[0] + n[0] * D, B[1] + n[1] * D], [A[0] + n[0] * D, A[1] + n[1] * D]]);
-    s += shape(atZ(all, 7.6), '#cfd2d0', .5);
+    for (let k = 0; k < PANELS.length; k++) { const r0 = WZ.W * k / PANELS.length, r1 = WZ.W * (k + 1) / PANELS.length;
+      s += loft(atZ(ccw([wzP(r0, 0), wzP(r1, 0), wzP(r1, WZ.D), wzP(r0, WZ.D)]), 0), atZ(ccw([wzP(r0, 0), wzP(r1, 0), wzP(r1, WZ.D), wzP(r0, WZ.D)]), 7.6), nn => tone(nn, soft(PANELS[k]))); }
+    s += solid(ccw([wzP(-.2, -.2), wzP(WZ.W + .2, -.2), wzP(WZ.W + .2, WZ.D + .3), wzP(-.2, WZ.D + .3)]), 7.6, 8.4, '#8d918f', '#9a9e9b');   // the grey fascia
     return s;
-  } };
-  return obj(ring, h + 2.5, () => vis([n[0], n[1], 0]) ? hall.svg() + box.svg() : box.svg() + hall.svg());
+  };
+  return obj(ccw(b.ring), h + 2.5, () => vis([WZ.n[0], WZ.n[1], 0]) ? hall() + glass() : glass() + hall());
 }
 
 // 松濤4館: light blue walls with white vertical fins on both long faces

@@ -117,26 +117,32 @@ function warmth() {
   });
 }
 
-// 美食廣場 (a photo and two Street View screenshots the user supplied, 2025): the glass front of 文錙藝術中心 stands at the
+// 美食廣場 (a photo and two Street View screenshots the user supplied, 2025, and a photo they marked, 2026-11): the glass
+// front of 文錙藝術中心 (the box on 松濤2館's north-east face, 06-songtao.js) stands at the
 // top of a wide flight of steps; at its right-hand end, against the next building's wall, a low dark stone block with a
 // white plaque carved 美食廣場, a bronze boy sitting on the ground hugging a book beside it, and further right a round
-// raised planter with a banyan. The steps run the width of the glass front; their depth is read by eye.
+// raised planter with a banyan. The steps run the width of the glass front; their depth is read by eye. Behind the sign
+// is the stairwell down to the food court in the basement (a photo the user circled); its size is read by eye (推定).
 function foodCourtSign() {
-  const A = [171.9, -176.0], B = [187.0, -187.7], n = [.613, .79], R = [-.79, .61], FRONT = 4;   // the glass front (as in songtao2)
-  const c = [A[0] + n[0] * 4.9 + R[0] * .9, A[1] + n[1] * 4.9 + R[1] * .9];                      // the sign, past the glass box's right end
+  const R = WZ.R, n = WZ.n, Q = (r, f) => wzP(r, f);                 // along the art centre's front (06-songtao.js): r to the right, f out
+  const c = Q(WZ.W + 1.2, WZ.D + .9);                                  // the sign, past the glass box's right end
   const P = (r, f, z = 0) => [c[0] + R[0] * r + n[0] * f, c[1] + R[1] * r + n[1] * f, z];
-  const Q = (t, f) => [A[0] + (B[0] - A[0]) * t + n[0] * (FRONT + f), A[1] + (B[1] - A[1]) * t + n[1] * (FRONT + f)];   // along the front
-  const quad = (t0, t1, f0, f1) => ccw([Q(t0, f0), Q(t1, f0), Q(t1, f1), Q(t0, f1)]);
-  return obj(ccw([Q(-.25, 0), Q(1, 0), Q(1, 7), Q(-.25, 7)]), 2.2, () => {
-    let s = solid(ccw([P(-.45, -.25), P(.45, -.25), P(.45, .25), P(-.45, .25)].map(p => p.slice(0, 2))), 0, .6, '#2f2f2f', '#3a3a3a');
-    s += shape([P(.3, .26, .15), P(-.3, .26, .15), P(-.3, .26, .45), P(.3, .26, .45)], '#efede6', .2);   // the white plaque, toward the steps
-    s += ball(P(.95, .2, .3), .3, soft(BRONZE_DK), .2) + ball(P(.95, .2, .72), .2, soft(BRONZE_DK), .2);   // the boy
-    s += ball(P(1.5, -.1, .3), .45, soft('#5f8f45'), .2);
-    const pl = P(3.2, 1.6);   // the round planter and its banyan
+  const quad = (r0, r1, f0, f1) => ccw([Q(r0, f0), Q(r1, f0), Q(r1, f1), Q(r0, f1)]);
+  return obj(quad(-19, WZ.W + 7, -4, WZ.D + 8), 2.2, () => {
+    let s = '';   // the sign block and the boy beside it are left out (the user crossed them out)
+    // the way down to the food court in the basement (the user's photo, the spot circled): the open ground right of the glass
+    // box goes down, a stairwell between low white walls behind the sign. The map is flat: the flight is dark treads in the ground.
+    const well = (r0, r1, f0, f1) => ccw([P(r0, f0), P(r1, f0), P(r1, f1), P(r0, f1)].map(p => p.slice(0, 2)));
+    s += shape(atZ(well(-.4, 2.4, -4.5, -.6), .03), '#4a4744', .3);
+    for (let k = 0; k < 8; k++) { const f = -.6 - k * .48; s += shape(atZ(well(-.4, 2.4, f - .08, f), .04), k % 2 ? '#3d3a37' : '#5a5652', .1); }
+    for (const [r0, r1, f0, f1] of [[-.6, -.4, -4.7, -.6], [2.4, 2.6, -4.7, -.6], [-.6, 2.6, -4.7, -4.5]]) s += solid(well(r0, r1, f0, f1), 0, .95, '#d8d5ce', '#e4e1da');   // the low walls
+    s += rail(P(-.5, -.6).slice(0, 2), P(-.5, -4.5).slice(0, 2), .95, 1.05) + rail(P(2.5, -.6).slice(0, 2), P(2.5, -4.5).slice(0, 2), .95, 1.05);
+    const pl = P(4.6, 1.6);   // the round planter and its banyan, further right
     s += solid(polygon(pl[0], pl[1], 2.0, 18), 0, .55, '#bdb8ae', '#7f9d58') + stick([pl[0], pl[1], .55], [pl[0], pl[1], 4.5], .35, '#7a6352');
     for (const [dx, dy, r] of [[0, 0, 2.4], [1.4, .8, 1.8], [-1.3, -.6, 1.9]]) s += ball([pl[0] + dx, pl[1] + dy, 5.4], r, soft('#5f8a4c'), .3);
-    s += solid(quad(0, 1, 0, 1.3), 0, .9, '#a8a49c', '#b3afa7');   // the landing before the glass front
-    for (let k = 0; k < 6; k++) s += solid(quad(.02, 1, 1.3 + k * .55, 1.85 + k * .55), 0, .75 - k * .13, '#9a968e', '#a8a49c');   // the steps down
+    // the landing before the glass front and the hall's face to its left, then the wide steps down, the whole width
+    s += solid(quad(-19, WZ.W, WZ.D, WZ.D + 1.3), 0, .9, '#a8a49c', '#b3afa7') + solid(quad(-19, 0, 0, WZ.D), 0, .9, '#a8a49c', '#b3afa7');
+    for (let k = 0; k < 6; k++) s += solid(quad(-18.6, WZ.W, WZ.D + 1.3 + k * .55, WZ.D + 1.85 + k * .55), 0, .75 - k * .13, '#9a968e', '#a8a49c');
     return s;
   });
 }

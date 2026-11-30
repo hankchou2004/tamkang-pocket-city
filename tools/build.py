@@ -47,6 +47,12 @@ def campus_zones():
     return campus, zones
 
 
+def bus_routes():
+    """the bus routes that serve the campus (work/bus_routes.json, made by tools/bus_routes.py), or none"""
+    p = os.path.join(ROOT, 'work', 'bus_routes.json')
+    return json.load(open(p, encoding='utf-8')).get('routes', []) if os.path.exists(p) else []
+
+
 def car_roads():
     """The roads a car may drive on (work/osm.json highway = primary … residential, service, unclassified, living_street),
     as polylines in plot metres, for the NPC cars (proto/maplibre.js): [{kind, p}]."""
@@ -156,7 +162,8 @@ def build_page(site='_site'):
                              'const POI_ICONS=' + json.dumps(icons, ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
                              'const PLACE_EDITS=' + json.dumps(edits, ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
                              'const CAMPUS_EXTRAS=' + json.dumps(campus_extras(campus, scene), ensure_ascii=False, separators=(',', ':')) + ';' + chr(10) +
-                             'const CAR_ROADS=' + json.dumps(car_roads(), separators=(',', ':')) + ';') +
+                             'const CAR_ROADS=' + json.dumps(car_roads(), separators=(',', ':')) + ';' + chr(10) +
+                             'const BUS_ROUTES=' + json.dumps(bus_routes(), ensure_ascii=False, separators=(',', ':')) + ';') +
               js(read('proto', 'kit3d.js')) + js(open(lm, encoding='utf-8').read()) + js(read('proto', 'maplibre.js')))
     html = read('proto', 'maplibre.html').replace('<!--BLOCKS-->', blocks)
     for out in (os.path.join(ROOT, site, 'proto', 'maplibre.html'), os.path.join(ROOT, site, 'index.html')):

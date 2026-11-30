@@ -302,11 +302,16 @@ function placeShadows() {
   // the area the shadow map covers: about the ground in view (more when tilted, as the far ground shows), 150-1400 m across
   const c = toPlot(map.getCenter().toArray()), r = map.getCanvas().getBoundingClientRect();
   const mpp = 40075016.686 * Math.cos(META.lat * Math.PI / 180) / (512 * 2 ** map.getZoom());
-  const half = Math.max(150, Math.min(1400, Math.max(r.width, r.height) * mpp * (.75 + map.getPitch() / 60)));
-  // snap to a grid of a tenth of the area, so small moves keep the same shadow map
-  const g = half / 5, cx = Math.round(c[0] / g) * g, cy = Math.round(c[1] / g) * g;
-  const cam = sunLight.shadow.camera;
-  if (cam.right !== half || sunLight.target.position.x !== cx || sunLight.target.position.y !== cy) {
+  const need = Math.max(150, Math.min(1400, Math.max(r.width, r.height) * mpp * (.75 + map.getPitch() / 60)));
+  // the shadow map comes in a few sizes (150 m to 1.4 km half-width): close up a small sharp one, far out a big soft one
+  // (one fixed 1.8 km map made close shadows blurred blobs). It is kept while it still covers the view and is not much
+  // too big for it, so turning and small moves never redraw it; only zooming past a size or moving off it does
+  const cam = sunLight.shadow.camera, cur = cam.right, tg = sunLight.target.position;
+  // with room to spare both ways, so a size is not left for the next one and back again a moment later (it flipped
+  // 600 m, 300 m, 600 m on two frames in a row: a blink)
+  if (cur >= need * .95 && cur <= need * 3.5 && Math.hypot(c[0] - tg.x, c[1] - tg.y) < cur - need * .9) return;
+  const half = [150, 300, 600, 1000, 1400].find(t => t >= need * 1.3) || 1400, g = half / 8, cx = Math.round(c[0] / g) * g, cy = Math.round(c[1] / g) * g;
+  {
     Object.assign(cam, { left: -half, right: half, top: half, bottom: -half }); cam.updateProjectionMatrix();
     sunLight.target.position.set(cx, cy, 0); sunLight.target.updateMatrixWorld();
     sunLight.position.set(cx + sunDir[0] * 1000, cy + sunDir[1] * 1000, sunDir[2] * 1000);
@@ -418,11 +423,22 @@ function shortest(G, s, t) {
 function applyNpc(a, cfg) {
   if (!cfg) return;
   if (cfg.v) a.v = +cfg.v;
+  a.line = null; a.loop = null;
+  if (cfg.mode === 'loop' && cfg.loop && cfg.loop.length > 1) {   // a loop: start = end, stops and legs in reverse marked
+    const P = cfg.loop, seg = P.map((p, k) => { const q = P[(k + 1) % P.length]; return Math.hypot(q.x - p.x, q.y - p.y); });
+    a.loop = { pts: P, seg, k: 0, f: 0, wait: P[0].dwell || 0, enter: a.x != null ? [a.x, a.y] : null }; a.stops = null; a.path = null; a.stall = null;
+    return;
+  }
+  if (cfg.mode === 'draw' && cfg.line && cfg.line.length > 1) {   // a hand-drawn route: followed exactly, off the roads too, back and forth
+    const L = cfg.line, seg = L.slice(1).map((q, k) => Math.hypot(q[0] - L[k][0], q[1] - L[k][1]));
+    a.line = { pts: L, seg, len: seg.reduce((x, y) => x + y, 0), d: 0, dir: 1, wait: 0, enter: a.x != null ? [a.x, a.y] : null }; a.stops = null; a.path = null; a.stall = null;
+    return;
+  }
   if (cfg.mode === 'fixed' && cfg.stops && cfg.stops.length) { a.stops = cfg.stops.map(([x, y, d]) => ({ node: nearestNode(a.G, [x, y]), dwell: d ?? 10 })); a.si = 0; a.stall = null; }
   else if (cfg.mode === 'random') a.stops = null;
 }
 function npcAt(g) { let best = null, bd = Infinity; for (const a of AGENTS) { if (a.x == null) continue; const d = Math.hypot(a.x - g[0], a.y - g[1]), r = a.kind === 'bus' ? 7 : a.kind === 'car' ? 4 : 2.5; if (d < r && d < bd) { bd = d; best = a; } } return best; }
-function npcInfo(a) { return { id: a.id, tag: a.tag, kind: a.kind, v: +a.v.toFixed(1), mode: a.stops ? 'fixed' : 'random', stops: a.stops ? a.stops.map(s => [+a.G.nodes[s.node][0].toFixed(1), +a.G.nodes[s.node][1].toFixed(1), s.dwell]) : [] }; }
+function npcInfo(a) { return { id: a.id, tag: a.tag, kind: a.kind, at: a.x != null ? [+a.x.toFixed(1), +a.y.toFixed(1)] : null, v: +a.v.toFixed(1), mode: a.loop ? 'loop' : a.line ? 'draw' : a.stops ? 'fixed' : 'random', line: a.line ? a.line.pts : null, loop: a.loop ? a.loop.pts : null, stops: a.stops ? a.stops.map(s => [+a.G.nodes[s.node][0].toFixed(1), +a.G.nodes[s.node][1].toFixed(1), s.dwell]) : [] }; }
 function buildMovers() {
   const rnd = (i, k) => (hashStr(i + ':' + k) % 10000) / 10000;
   const P = CITY.people || {}, V = CITY.vehicles || {}, nPed = 10, nCar = 10;   // few, each one an NPC to steer
@@ -456,8 +472,19 @@ function buildMovers() {
   if (shuttleBay && roadNodes.length) { shuttleBay.taken = true;
     const far = roadNodes.reduce((m, e) => Math.hypot(CG.nodes[e][0] - shuttleBay.p[0], CG.nodes[e][1] - shuttleBay.p[1]) > Math.hypot(CG.nodes[m][0] - shuttleBay.p[0], CG.nodes[m][1] - shuttleBay.p[1]) ? e : m);
     mk('bus', CG, shuttleBay.node, { id: 'shuttle', livery: 'shuttle', v: 5, stops: [{ node: far, dwell: 30 }, { node: shuttleBay.node, dwell: 600, stall: shuttleBay }], si: 0, stall: shuttleBay, wait: 300, col: '#ffffff' }); }
-  // each one's tag for the 2D view: p1… people, c1… cars, b1 紅28, b2 the shuttle
-  let np = 0, nc2 = 0; for (const a of AGENTS) a.tag = a.kind === 'ped' ? 'p' + (++np) : a.kind === 'car' ? 'c' + (++nc2) : a.livery === 'red28' ? 'b1' : 'b2';
+  // 紅27 and 756 (指南客運, photos the user supplied): both stop at 淡江大學站 on 大忠街 (DZ_STOP, 10-transport.js); each
+  // waits there, then drives off by the road end nearest its own route (BUS_ROUTES) as if leaving for town, and comes back
+  const dz = typeof DZ_STOP !== 'undefined' ? nearestNode(CG, DZ_STOP, 60, true) : -1;
+  if (dz >= 0 && ends.length) for (const [id, ref, wait] of [['red27', '紅27', 30], ['b756', '756', 90]]) {
+    const R = (typeof BUS_ROUTES !== 'undefined' ? BUS_ROUTES : []).filter(r => r.ref === ref).flatMap(r => r.line.map(toPlot)), here = CG.nodes[dz];
+    const far = ends.filter(e => Math.hypot(CG.nodes[e][0] - here[0], CG.nodes[e][1] - here[1]) > 120);
+    const pool = far.length ? far : ends, dR = e => R.length ? Math.min(...R.map(q => Math.hypot(q[0] - CG.nodes[e][0], q[1] - CG.nodes[e][1]))) : Math.hypot(CG.nodes[e][0] - here[0], CG.nodes[e][1] - here[1]);
+    const out = pool.reduce((m, e) => dR(e) < dR(m) ? e : m);
+    mk('bus', CG, dz, { id, livery: 'zhinan', v: 5, stops: [{ node: out, dwell: 20 }, { node: dz, dwell: 60 }], si: 0, wait, col: '#ffffff' });
+  }
+  // each one's tag for the 2D view: p1… people, c1… cars, b1 紅28, b2 the shuttle, b3 紅27, b4 756
+  const BTAG = { red28: 'b1', shuttle: 'b2', red27: 'b3', b756: 'b4' };
+  let np = 0, nc2 = 0; for (const a of AGENTS) a.tag = a.kind === 'ped' ? 'p' + (++np) : a.kind === 'car' ? 'c' + (++nc2) : BTAG[a.id] || 'b';
   // an NPC's own timetable, set on the development page (work/places.json npcs: { <id>: { mode: 'fixed' | 'random', v,
   // stops: [[x, y, dwell]] } }): fixed goes round its stops; random picks its own
   for (const a of AGENTS) applyNpc(a, (EDITS.npcs || {})[a.id]);
@@ -490,27 +517,78 @@ function buildMovers() {
   peds = new THREE.InstancedMesh(body, toon(), Math.max(1, nP)); heads = new THREE.InstancedMesh(head, toon(), Math.max(1, nP)); umbs = new THREE.InstancedMesh(umb, toon(), Math.max(1, nP));
   const shuttleG = mergeGeos([withAttrs(new THREE.BoxGeometry(7.5, 2.3, 1.1).translate(0, 0, .85), [.18, .42, .75]), withAttrs(new THREE.BoxGeometry(7.4, 2.32, .9).translate(0, 0, 1.85), [.15, .17, .2]),
     withAttrs(new THREE.BoxGeometry(7.5, 2.3, .45).translate(0, 0, 2.52), [.95, .95, .93])]);   // the school shuttle: blue under white, as in the photo
+  // 紅27 and 756, 指南客運 (two photos the user supplied): a white body, a red band along the top, dark windows, a navy skirt,
+  // a red roof edge over the front; the same size as the others
+  const zhinanG = mergeGeos([withAttrs(new THREE.BoxGeometry(7.52, 2.32, .4).translate(0, 0, .5), [.12, .2, .45]), withAttrs(new THREE.BoxGeometry(7.5, 2.3, .55).translate(0, 0, .97), [.95, .95, .93]),
+    withAttrs(new THREE.BoxGeometry(7.4, 2.32, .9).translate(0, 0, 1.7), [.12, .13, .15]), withAttrs(new THREE.BoxGeometry(7.5, 2.3, .25).translate(0, 0, 2.27), [.78, .2, .18]),
+    withAttrs(new THREE.BoxGeometry(7.5, 2.3, .3).translate(0, 0, 2.55), [.95, .95, .93]), withAttrs(new THREE.BoxGeometry(.05, 2.1, .3).translate(3.78, 0, 2.0), [.95, .55, .15])]);
   cars = new THREE.InstancedMesh(carG, toon(), Math.max(1, nC));
-  buses = { red28: new THREE.InstancedMesh(busG, toon(), Math.max(1, AGENTS.filter(a => a.livery === 'red28').length)), shuttle: new THREE.InstancedMesh(shuttleG, toon(), Math.max(1, AGENTS.filter(a => a.livery === 'shuttle').length)) };
+  const nL = l => Math.max(1, AGENTS.filter(a => a.livery === l).length);
+  buses = { red28: new THREE.InstancedMesh(busG, toon(), nL('red28')), shuttle: new THREE.InstancedMesh(shuttleG, toon(), nL('shuttle')), zhinan: new THREE.InstancedMesh(zhinanG, toon(), nL('zhinan')) };
+  for (const im of Object.values(buses)) im.count = AGENTS.filter(a => a.livery === Object.keys(buses).find(k => buses[k] === im)).length;
   let ip = 0, ic = 0; const ib = {}, c = new THREE.Color();
   for (const a of AGENTS) {
     if (a.kind === 'ped') { a.k = ip++; peds.setColorAt(a.k, c.set(a.col)); heads.setColorAt(a.k, c.set('#e9c9a6')); umbs.setColorAt(a.k, c.set(a.umb)); }
     else if (a.kind === 'car') { a.k = ic++; cars.setColorAt(a.k, c.set(a.col)); } else { a.k = (ib[a.livery] = (ib[a.livery] ?? -1) + 1); }
   }
-  for (const im of [peds, heads, umbs, cars, buses.red28, buses.shuttle]) { im.frustumCulled = false; im.receiveShadow = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; WORLD.add(im); }
+  for (const im of [peds, heads, umbs, cars, ...Object.values(buses)]) { im.frustumCulled = false; im.receiveShadow = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; WORLD.add(im); }
 }
 function moveMovers(dt) {
   if (!peds) return;
   const crowd = STATE.crowd ?? 1, wet = !!STATE.wet;
   for (const a of AGENTS) {
     const G = a.G;
+    if (a.frozen && a.x != null) {   // picked for a new route: it waits where it is, which is the route's start
+      Q.setFromAxisAngle(Zax, a.ang || 0); Vp.set(a.x, a.y, 0); M4.compose(Vp, Q, Vs);
+      if (a.kind === 'ped') { peds.setMatrixAt(a.k, M4); heads.setMatrixAt(a.k, M4); M4.compose(Vp, Q, wet ? Vs : HID); umbs.setMatrixAt(a.k, M4); }
+      else (a.kind === 'car' ? cars : buses[a.livery]).setMatrixAt(a.k, M4);
+      continue;
+    }
+    if (a.loop) {   // a loop: round and round from the start, waiting at each stop, legs marked reverse driven backwards
+      const Lp = a.loop, P = Lp.pts; let x, y, ang;
+      if (Lp.enter) { const t = P[0], dx = t.x - Lp.enter[0], dy = t.y - Lp.enter[1], dd = Math.hypot(dx, dy), st = a.v * dt;
+        if (dd <= st) Lp.enter = null; else Lp.enter = [Lp.enter[0] + dx / dd * st, Lp.enter[1] + dy / dd * st];
+        x = Lp.enter ? Lp.enter[0] : t.x; y = Lp.enter ? Lp.enter[1] : t.y; ang = Math.atan2(dy, dx); }
+      else {
+        if (Lp.wait > 0) Lp.wait -= dt;
+        else { Lp.f += a.v * dt; while (Lp.f >= Lp.seg[Lp.k]) { Lp.f -= Lp.seg[Lp.k]; Lp.k = (Lp.k + 1) % P.length; const d = P[Lp.k].dwell || 0; if (d > 0) { Lp.wait = d; Lp.f = 0; break; } if (Lp.seg.every(v => !v)) break; } }
+        const p = P[Lp.k], q = P[(Lp.k + 1) % P.length], L = Lp.seg[Lp.k] || 1, f = Math.min(1, Lp.f / L);
+        x = p.x + (q.x - p.x) * f; y = p.y + (q.y - p.y) * f; ang = Math.atan2(q.y - p.y, q.x - p.x) + (q.rev ? Math.PI : 0);
+        if (Lp.wait > 0) { const pr = P[(Lp.k - 1 + P.length) % P.length]; ang = Math.atan2(p.y - pr.y, p.x - pr.x) + (p.rev ? Math.PI : 0); }   // parked as it came in
+      }
+      a.x = x; a.y = y; a.ang = ang; if (a === npcSel && npcMark) npcMark.position.set(x, y, .15);
+      Q.setFromAxisAngle(Zax, ang); Vp.set(x, y, 0); M4.compose(Vp, Q, Vs);
+      if (a.kind === 'ped') { peds.setMatrixAt(a.k, M4); heads.setMatrixAt(a.k, M4); M4.compose(Vp, Q, wet ? Vs : HID); umbs.setMatrixAt(a.k, M4); }
+      else (a.kind === 'car' ? cars : buses[a.livery]).setMatrixAt(a.k, M4);
+      continue;
+    }
+    if (a.line) {   // a hand-drawn route
+      const Ln = a.line; let x, y, ang;
+      if (Ln.enter) {   // first, straight onto the line's start
+        const t = Ln.pts[0], dx = t[0] - Ln.enter[0], dy = t[1] - Ln.enter[1], dd = Math.hypot(dx, dy), st = a.v * dt;
+        if (dd <= st) Ln.enter = null; else { Ln.enter = [Ln.enter[0] + dx / dd * st, Ln.enter[1] + dy / dd * st]; }
+        x = Ln.enter ? Ln.enter[0] : t[0]; y = Ln.enter ? Ln.enter[1] : t[1]; ang = Math.atan2(dy, dx);
+      } else {
+        if (Ln.wait > 0) Ln.wait -= dt; else { Ln.d += a.v * dt * Ln.dir; if (Ln.d >= Ln.len) { Ln.d = Ln.len; Ln.dir = -1; Ln.wait = 10; } if (Ln.d <= 0) { Ln.d = 0; Ln.dir = 1; Ln.wait = 10; } }
+        let k = 0, r = Ln.d; while (k < Ln.seg.length - 1 && r > Ln.seg[k]) { r -= Ln.seg[k]; k++; }
+        const p = Ln.pts[k], q = Ln.pts[k + 1], f = Ln.seg[k] ? Math.min(1, r / Ln.seg[k]) : 0;
+        x = p[0] + (q[0] - p[0]) * f; y = p[1] + (q[1] - p[1]) * f; ang = Math.atan2(q[1] - p[1], q[0] - p[0]) + (Ln.dir < 0 ? Math.PI : 0);
+      }
+      a.x = x; a.y = y; a.ang = ang; if (a === npcSel && npcMark) npcMark.position.set(x, y, .15);
+      Q.setFromAxisAngle(Zax, ang); Vp.set(x, y, 0); M4.compose(Vp, Q, Vs);
+      if (a.kind === 'ped') { peds.setMatrixAt(a.k, M4); heads.setMatrixAt(a.k, M4); M4.compose(Vp, Q, wet ? Vs : HID); umbs.setMatrixAt(a.k, M4); }
+      else (a.kind === 'car' ? cars : buses[a.livery]).setMatrixAt(a.k, M4);
+      continue;
+    }
+    // stuck (no way to its next stop, or not moving along its path): send it somewhere else on its track
+    if (a.path) { a.stuckT = (a.lastF === a.f + a.seg * 1e6) ? (a.stuckT || 0) + dt : 0; a.lastF = a.f + a.seg * 1e6; if (a.stuckT > 6) { a.path = null; a.wait = 0; a.stuckT = 0; } }
     if (!a.path) {   // waiting at a stop
       a.wait -= dt;
       if (a.wait <= 0) {   // set off for the next stop
         if (a.stall && !(a.stops && a.stops[a.si] && a.stops[a.si].stall === a.stall)) { if (!a.stops) a.stall.taken = false; }
         for (let t = 0; t < 4 && !a.path; t++) { const nx = a.next(), p = shortest(G, a.node, nx.node);
           if (p && p.length > 1) { a.path = p; a.seg = 0; a.f = 0; a.dest = nx; } else if (nx.stall && !a.stops) nx.stall.taken = false; }
-        if (!a.path) a.wait = 5;
+        if (!a.path) { a.fails = (a.fails || 0) + 1; a.wait = 2; if (a.fails > 2) { a.stops = null; a.fails = 0; } } else a.fails = 0;
         if (a.path && !a.stops) a.stall = null;
       }
     } else {
@@ -537,7 +615,7 @@ function moveMovers(dt) {
     if (a.kind === 'ped') { peds.setMatrixAt(a.k, M4); heads.setMatrixAt(a.k, M4); M4.compose(Vp, Q, shown && wet ? Vs : HID); umbs.setMatrixAt(a.k, M4); }
     else (a.kind === 'car' ? cars : buses[a.livery]).setMatrixAt(a.k, M4);
   }
-  for (const im of [peds, heads, umbs, cars, buses.red28, buses.shuttle]) im.instanceMatrix.needsUpdate = true;
+  for (const im of [peds, heads, umbs, cars, ...Object.values(buses)]) im.instanceMatrix.needsUpdate = true;
 }
 let rain = null;
 function buildRain() {
@@ -599,12 +677,12 @@ function drawPart(o, key, name, pre = null) {
   placePart(key);
   if (fp && m) o.fp = movedRing(fp, c, m, ang);
 }
-function placePart(key) {
+function placePart(key, dragging) {   // dragging: the shadows wait for the drag to end (redrawing them every move made the view blink)
   const P = PARTS.get(key); if (!P) return;
   const m = MOVES()[key] || {};
   P.group.position.set(P.c[0] + (m.dx || 0), P.c[1] + (m.dy || 0), 0); P.group.rotation.z = (m.rot || 0) * Math.PI / 180 + P.ang;
   P.group.scale.set(...scalesOf(m));
-  shadowsDirty = true;
+  if (!dragging) shadowsDirty = true;
 }
 function buildPlot() {
   geoReset();
@@ -820,9 +898,17 @@ function sendCatalog() {
 addEventListener('message', e => {
   const d = e.data; if (window.parent === window || e.source !== window.parent || !d) return;
   if (d.type === 'tku-dev-catalog?') { sendCatalog(); return; }
-  if (d.type === 'tku-dev-npcmode') { npcMode = !!d.on; if (!npcMode) npcSelect(null); return; }
+  if (d.type === 'tku-dev-bus') { showBusRoutes(d.refs); return; }
+  if (d.type === 'tku-dev-roadmode') { roadMode = !!d.on; if (!roadMode) { roadCur = null; roadShow(); } return; }
+  if (d.type === 'tku-dev-road-run') { if (roadCur) { roadCur.run = d.i || 0; roadShow(); } return; }
+  if (d.type === 'tku-dev-roads') { EDITS.roads = d.roads || {}; drawRoadEdits(); return; }
+  if (d.type === 'tku-dev-view-get') { const c = toPlot(map.getCenter().toArray());
+    window.parent.postMessage({ type: 'tku-dev-view', c: [+c[0].toFixed(1), +c[1].toFixed(1)], z: +map.getZoom().toFixed(2), b: +map.getBearing().toFixed(1), p: +map.getPitch().toFixed(1) }, '*'); return; }
+  if (d.type === 'tku-dev-npcmode') { npcMode = !!d.on; bbLayer.classList.toggle('pass', npcMode); /* 2D icons let taps through to the route */ if (!npcMode) { npcSelect(null); npcPendShow(); } return; }
+  if (d.type === 'tku-dev-npc-point') { npcPoint = !!d.on; if (npcSel) npcSel.frozen = npcPoint; return; }
+  if (d.type === 'tku-dev-npc-preview') { npcPendClosed = !!d.closed; npcPendShow(d.pts || []); return; }
   if (d.type === 'tku-dev-npc') { const a = AGENTS.find(q => q.id === d.id); if (!a) return;   // a timetable from the page
-    if (d.mode === 'random') a.stops = null; applyNpc(a, d); window.parent.postMessage({ type: 'tku-dev-npc-picked', ...npcInfo(a) }, '*'); return; }
+    if (d.mode === 'random') { a.stops = null; a.line = null; a.loop = null; } a.frozen = false; applyNpc(a, d); window.parent.postMessage({ type: 'tku-dev-npc-picked', ...npcInfo(a) }, '*'); return; }
   if (d.type === 'tku-dev-movemode') { moveMode = !!d.on; if (!moveMode) selectPart(null); return; }
   if (d.type === 'tku-dev-move') {   // { key, dx, dy, rot }: move a part live (saved by the page)
     EDITS.moves = EDITS.moves || {}; if (d.reset) delete EDITS.moves[d.key]; else EDITS.moves[d.key] = d.hide ? { hide: true } : { dx: +d.dx || 0, dy: +d.dy || 0, rot: +d.rot || 0, s: +d.s || 1, sl: +d.sl || 1, sw: +d.sw || 1 };
@@ -831,7 +917,9 @@ addEventListener('message', e => {
     return;
   }
   if (d.type === 'tku-dev-edits') {   // the development page's edits (work/places.json), tried live
-    EDITS = normEdits(d.edits); for (const b of BBS) b.el.remove(); BBS = []; bbOpen = null; rebuildBillboards(); sendCatalog(); return;
+    const roads0 = JSON.stringify(EDITS.roads || {}); EDITS = normEdits(d.edits); for (const b of BBS) b.el.remove(); BBS = []; bbOpen = null; rebuildBillboards(); sendCatalog();
+    if (JSON.stringify(EDITS.roads) !== roads0) drawRoadEdits();
+    return;
   }
   if (d.type === 'tku-dev-fly') { const it = CATALOG.find(c => c.id === d.id); if (it) flyToEntry(it); return; }
   if (d.type === 'tku-dev-map') { setLook(d.look); return; }   // the map's look: see LOOK_DEFAULT
@@ -884,7 +972,7 @@ const CAT_OF_ICON = { A061: '教學與研究', A060: '圖書與自習', A059: '�
   E003: '宿舍與住宿', D001: '運動場地', D002: '運動場地', D003: '運動場地', D005: '運動場地', D006: '運動場地',
   B007: '交通與停車', B015: '交通與停車', B017: '交通與停車', C007: '公園與庭園', C017: '雕塑與紀念碑' };
 const UNSORTED = { name: '未分類', colour: '#6f7a72' };
-const normEdits = e => ({ categories: e && e.categories && e.categories.length ? e.categories : CAT_DEFAULT, items: (e && e.items) || {}, moves: (e && e.moves) || {}, npcs: (e && e.npcs) || {} });
+const normEdits = e => ({ categories: e && e.categories && e.categories.length ? e.categories : CAT_DEFAULT, items: (e && e.items) || {}, moves: (e && e.moves) || {}, npcs: (e && e.npcs) || {}, views: (e && e.views) || {}, roads: (e && e.roads) || {} });
 let EDITS = normEdits(typeof PLACE_EDITS !== 'undefined' ? PLACE_EDITS : null);
 // a category renamed on the development page keeps its old names in `was`, so entries sorted by their pictogram still find it
 const catOf = name => EDITS.categories.find(c => c.name === name) || EDITS.categories.find(c => (c.was || []).includes(name)) || UNSORTED;
@@ -974,30 +1062,67 @@ function rebuildBillboards() {
 }
 /* 2D: every NPC's tag (p1, c1, b1…) where it is, and the way it is going: a line from it along its path to its next stop */
 const npcLayer = document.createElement('div'); npcLayer.className = 'npc-layer'; document.body.appendChild(npcLayer);
-let npcEls = null, npcLines = null;
+let npcEls = null, npcLines = null, npcStartEls = null;
 const NPC_COL = { ped: [.24, .62, .35], car: [.9, .45, .12], bus: [.18, .42, .78] };
+// per frame, the 2D marks are moved without reading the page's layout (a read after the writes made the browser lay the
+// page out again every frame): the canvas size is kept from the map's resize, and a style is written only when it changes
+let viewW = 0, viewH = 0;
+let viewHooked = false;
+const viewSize = () => { if (!viewHooked) { viewHooked = true; map.on('resize', () => { viewW = 0; }); }
+  if (!viewW) { const c = map.getCanvas(); viewW = c.clientWidth; viewH = c.clientHeight; } return [viewW, viewH]; };
+const setStyle = (el, k, v) => { if (el['_' + k] !== v) { el['_' + k] = v; el.style[k] = v; } };
+const setProp = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 function placeNpcTags() {
-  const on = mode === '2d' && AGENTS.length; npcLayer.hidden = !on; if (npcLines) npcLines.visible = !!on;
+  // only on the development page (the map inside its frame): visitors see the people and cars, not their numbers or routes
+  const on = window.parent !== window && mode === '2d' && AGENTS.length; setProp(npcLayer, 'hidden', !on); if (npcLines) npcLines.visible = !!on;
   if (!on) return;
   if (!npcEls) npcEls = AGENTS.map(a => { const el = document.createElement('span'); el.className = 'npc-tag ' + a.kind; el.textContent = a.tag; npcLayer.appendChild(el); return el; });
-  const r = map.getCanvas().getBoundingClientRect(), W = r.width, H = r.height, M = camera.projectionMatrix, v = new THREE.Vector4();
+  const [W, H] = viewSize(), M = camera.projectionMatrix, v = new THREE.Vector4();
+  // each loop's start (and stops): a small mark where it is
+  if (!npcStartEls) npcStartEls = new Map();
+  for (const a of AGENTS) { let els = npcStartEls.get(a) || []; const P = a.loop ? a.loop.pts : [];
+    const marks = P.map((p, i) => ({ p, i })).filter(({ p, i }) => i === 0 || p.dwell > 0);   // the start, then each stop
+    while (els.length < marks.length) { const el = document.createElement('span'); npcLayer.appendChild(el); els.push(el); }
+    npcStartEls.set(a, els);
+    els.forEach((el, j) => { const m = marks[j]; if (!m) { setStyle(el, 'display', 'none'); return; }
+      setProp(el, 'className', m.i === 0 ? 'npc-start' : 'npc-start stop'); setProp(el, 'textContent', m.i === 0 ? `${a.tag} 起點 ${P[0].dwell || 0}秒` : `${a.tag} 停靠${m.i + 1} ${m.p.dwell}秒`);
+      v.set(m.p.x, m.p.y, .5, 1).applyMatrix4(M);
+      const x = (v.x / v.w + 1) / 2 * W, y = (1 - v.y / v.w) / 2 * H, show = v.w > 0 && x > -40 && x < W + 40 && y > -20 && y < H + 20;
+      setStyle(el, 'display', show ? '' : 'none'); if (show) setStyle(el, 'transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`); }); }
   AGENTS.forEach((a, i) => { if (a.x == null) return; v.set(a.x, a.y, 1.5, 1).applyMatrix4(M);
     const x = (v.x / v.w + 1) / 2 * W, y = (1 - v.y / v.w) / 2 * H, show = v.w > 0 && x > -20 && x < W + 20 && y > -20 && y < H + 20;
-    npcEls[i].style.display = show ? '' : 'none'; if (show) npcEls[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    npcEls[i].classList.toggle('sel', a === npcSel); });
+    setStyle(npcEls[i], 'display', show ? '' : 'none'); if (show) setStyle(npcEls[i], 'transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
+    setProp(npcEls[i], 'className', 'npc-tag ' + a.kind + (a === npcSel ? ' sel' : '')); });
   // the paths: one line set, refilled each frame
   const pos = [], col = [];
+  for (const a of AGENTS) { if (!a.loop) continue; const P = a.loop.pts;   // a loop route: the whole round, out red, back blue, reverse yellow (worked out once)
+    if (!a.loop.lines) { a.loop.lines = { pos: [], col: [] }; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length], h = legColour(P, k), c = [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; a.loop.lines.pos.push(p.x, p.y, .4, q.x, q.y, .4); a.loop.lines.col.push(...c, ...c); } }
+    for (const x of a.loop.lines.pos) pos.push(x); for (const x of a.loop.lines.col) col.push(x); }
   for (const a of AGENTS) { if (!a.path || a.x == null) continue; const c = NPC_COL[a.kind]; let px = a.x, py = a.y;
     for (let k = a.seg + 1; k < a.path.length; k++) { const q = a.G.nodes[a.path[k]]; pos.push(px, py, .4, q[0], q[1], .4); col.push(...c, ...c); px = q[0]; py = q[1]; } }
   if (!npcLines) { npcLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .85, depthTest: false })); npcLines.frustumCulled = false; npcLines.renderOrder = 4; WORLD.add(npcLines); }
-  npcLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); npcLines.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  // the same GPU buffers frame after frame (a new buffer every frame was never freed: the GPU's memory grew by gigabytes);
+  // made bigger, and the old ones freed, only when the lines outgrow them
+  const G = npcLines.geometry, need = pos.length / 3;
+  if (!G.attributes.position || G.attributes.position.count < need) {
+    G.dispose(); const cap = Math.max(256, Math.ceil(need * 1.5));
+    G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    G.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  }
+  G.attributes.position.array.set(pos); G.attributes.color.array.set(col); G.attributes.position.needsUpdate = true; G.attributes.color.needsUpdate = true;
+  G.setDrawRange(0, need);
 }
+// a three.js object taken off the map: its geometries and materials freed on the GPU too
+const disposeObj = o => o && o.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) (Array.isArray(q.material) ? q.material : [q.material]).forEach(m => m.dispose()); });
 function placeBillboards() {
   const on = mode === '2d';
-  bbLayer.hidden = !on;
+  setProp(bbLayer, 'hidden', !on);
   if (!on || !BBS.length) return;
-  const r = map.getCanvas().getBoundingClientRect(), W = r.width, H = r.height, boxes = [], M = camera.projectionMatrix, R = 15;
-  bbLayer.classList.toggle('night', U.uNight.value > .45);
+  const [W, H] = viewSize(), boxes = [], M = camera.projectionMatrix, R = 15;
+  // the icons stand still on the ground: placed again only when the view moved, an icon opened or the list changed
+  const key = M.elements.join() + '|' + W + 'x' + H + '|' + BBS.length + '|' + (bbOpen ? bbOpen.it.id : '');
+  if (key === placeBillboards.last) return; placeBillboards.last = key;
+  const night = U.uNight.value > .45; if (bbLayer._night !== night) { bbLayer._night = night; bbLayer.classList.toggle('night', night); }
   // the open one first, so it always shows; then by rank
   for (const b of bbOpen ? [bbOpen, ...BBS.filter(q => q !== bbOpen)] : BBS) {
     const v = b.pos.set(b.at[0], b.at[1], 0, 1).applyMatrix4(M);
@@ -1012,7 +1137,7 @@ function placeBillboards() {
       if (show) boxes.push(box);
     }
     if (show !== b.shown) { b.el.style.display = show ? '' : 'none'; b.shown = show; }
-    if (show) b.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (show) setStyle(b.el, 'transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
   }
 }
 // the map's own names of buildings and roads show only in 2D (place and water names stay)
@@ -1056,8 +1181,9 @@ const TEXT = {
 };
 const BASE = new Map();   // the style's own text and width settings, before any change: layer id -> { tf, ts, lw, dash }
 // a number, or a zoom curve ['interpolate', type, ['zoom'], z1, v1, z2, v2 …], times k
-const times = (v, k) => typeof v === 'number' ? v * k
-  : Array.isArray(v) && v[0] === 'interpolate' ? v.map((x, i) => i >= 4 && i % 2 === 0 ? (typeof x === 'number' ? x * k : ['*', x, k]) : x) : v;
+const times = (v, k) => typeof v === 'number' ? (typeof k === 'number' ? v * k : ['*', v, k])
+  : Array.isArray(v) && v[0] === 'interpolate' ? v.map((x, i) => i >= 4 && i % 2 === 0 ? (typeof x === 'number' && typeof k === 'number' ? x * k : ['*', x, k]) : x) : v;
+
 function setBase(id, prop, c) { const p = PAINTS.find(q => q[0] === id && q[1] === prop); if (p) p[2] = c; }
 const isRoad = l => l['source-layer'] === 'transportation' && l.type === 'line' && !/rail/.test(l.id);
 const isPath = l => /path_pedestrian/.test(l.id);
@@ -1078,7 +1204,7 @@ function applyLook() {
   for (const l of map.getStyle().layers) {
     const id = l.id;
     if (!BASE.has(id)) BASE.set(id, l.type === 'symbol' ? { tf: map.getLayoutProperty(id, 'text-field'), ts: map.getLayoutProperty(id, 'text-size') }
-      : l.type === 'line' ? { lw: map.getPaintProperty(id, 'line-width'), dash: map.getPaintProperty(id, 'line-dasharray') } : {});
+      : l.type === 'line' ? { lw: map.getPaintProperty(id, 'line-width'), dash: map.getPaintProperty(id, 'line-dasharray'), lo: map.getPaintProperty(id, 'line-opacity') } : {});
     const B = BASE.get(id), kind = l.type === 'symbol' ? LABEL_KIND(id) : null;
     try {
       if (kind) {
@@ -1088,6 +1214,7 @@ function applyLook() {
       }
       if (isRoad(l)) {
         if (B.lw != null) map.setPaintProperty(id, 'line-width', times(B.lw, L.roadWidth));
+        if (!B.hideSet) { map.setPaintProperty(id, 'line-opacity', hideable(B.lo)); B.hideSet = true; }
         const casing = /casing/.test(id);
         if (isPath(l)) {
           if (!casing) { setBase(id, 'line-color', rs.path); map.setPaintProperty(id, 'line-dasharray', L.paths === 'solid' ? null : B.dash); }
@@ -1097,6 +1224,10 @@ function applyLook() {
       }
       if (id === 'road-centre-line') { map.setLayoutProperty(id, 'visibility', rs.centre ? 'visible' : 'none'); map.setPaintProperty(id, 'line-width', times(B.lw, L.roadWidth)); }
     } catch (err) { console.warn('look', id, err); }
+  }
+  if (map.getSource('road-edits')) for (const cap of ['butt', 'round']) {   // the roads set on the page: the same colours as the rest
+    setBase('road-edits-' + cap, 'line-color', rs.road); setBase('road-edits-path-' + cap, 'line-color', rs.path); setBase('road-edits-edge-' + cap, 'line-color', rs.edge);
+    map.setLayoutProperty('road-edits-edge-' + cap, 'visibility', rs.edges ? 'visible' : 'none');
   }
   paintMap(lastNight, lastWet);   // the colours, for the time of day
 }
@@ -1153,7 +1284,7 @@ window.__world = { toLngLat, toPlot, partAt: (x, y) => partAt(x, y), get moveMod
 map.on('styleimagemissing', e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
 const camera = new THREE.Camera(), inv = new THREE.Matrix4();
 map.on('style.load', () => {
-  restyle(map); addZones(map); addCentreLines(map); hideTileLabelsOnCampus(); styleReady = true; applyLook(); namesForMode();
+  restyle(map); addZones(map); addCentreLines(map); addRoadEdits(); addBusRoutes(); hideTileLabelsOnCampus(); styleReady = true; applyLook(); roadHides(); namesForMode();
   // the map's own 3D blocks give way to ours; its flat footprints stay as a hint until a tile's buildings are drawn
   const bl = map.getStyle().layers.filter(l => l['source-layer'] === 'building'), src = bl[0] && bl[0].source;
   for (const l of bl) if (l.type === 'fill-extrusion') map.setLayoutProperty(l.id, 'visibility', 'none');
@@ -1187,7 +1318,7 @@ map.on('style.load', () => {
   const loop = () => { requestAnimationFrame(loop); if (!document.hidden) map.triggerRepaint(); }; loop();
   // new tiles: draw their buildings, a slice per frame so the map keeps moving
   map.on('idle', () => { if (src) { collectTiles(src); collectTileNames(src); } if (!pumping && queue.length) pump(); });
-  map.on('moveend', placeShadows); placeShadows();   // the shadows follow the view
+  map.on('moveend', placeShadows); placeShadows();   // the shadows follow the view (once a move has ended)
   applyState(); fetchWeather(); setInterval(fetchWeather, 10 * 60 * 1000); setInterval(applyState, 60 * 1000);
   map.once('idle', () => { $('loading').hidden = true; });
 });
@@ -1239,9 +1370,9 @@ function selectPart(key) {
     const r = map.getCanvas().getBoundingClientRect(), g = groundAt(e.clientX - r.left, e.clientY - r.top); if (!g) return;
     EDITS.moves = EDITS.moves || {};
     EDITS.moves[selPart] = { ...dragFrom.m, dx: +(dragFrom.dx + g[0] - dragFrom.g[0]).toFixed(2), dy: +(dragFrom.dy + g[1] - dragFrom.g[1]).toFixed(2) };
-    if (selPart.startsWith('tree:')) treeMarkAt(selPart); else { placePart(selPart); selBox.setFromObject(PARTS.get(selPart).group); }
+    if (selPart.startsWith('tree:')) treeMarkAt(selPart); else { placePart(selPart, true); selBox.setFromObject(PARTS.get(selPart).group); }
   });
-  const up = () => { if (!dragFrom) return; dragFrom = null; if (mode === '2d' || mode === '3d') map.dragPan.enable();
+  const up = () => { if (!dragFrom) return; dragFrom = null; shadowsDirty = true; if (mode === '2d' || mode === '3d') map.dragPan.enable();   // the shadows redrawn once, where it was let go
     if (selPart && selPart.startsWith('tree:')) rebuildTrees(builtSeason);
     window.parent.postMessage({ type: 'tku-dev-moved', key: selPart, move: MOVES()[selPart] }, '*'); };
   for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, up);
@@ -1261,37 +1392,106 @@ function iconDragStart(e, el) {
 }
 
 let npcMode = false, npcSel = null, npcDraw = null;
+// point mode (the default for drawing a route): each tap adds a corner, straight lines between; the page finishes it
+// point mode (the default): the page keeps the route being made, a loop of points [{ x, y, dwell, rev }] (the first is the
+// start and the end, a stop; dwell > 0: a stop; rev: the leg into this point is driven in reverse) and sends it here to
+// be shown: green start, orange stops, small corners, legs in reverse in red, the closing leg back to the start dashed
+let npcPoint = true, npcPendN = 0, npcPendObj = null, npcPendPts = [], npcPendClosed = false;   // closed: the user has tapped the start again
+function legColour(pts, k) {   // the leg from point k to k+1: reverse (yellow), out to the turn (red), back (blue)
+  if (pts[(k + 1) % pts.length].rev) return 0xf2b705;
+  let t = pts.findIndex(p => p.turn); if (t <= 0) { let bd = -1; pts.forEach((p, i) => { const d = Math.hypot(p.x - pts[0].x, p.y - pts[0].y); if (d > bd) { bd = d; t = i; } }); }
+  return k < t ? 0xd23a2a : 0x2f6fd1;
+}
+function npcPendShow(pts = []) {
+  npcPendN = pts.length; npcPendPts = pts;
+  if (npcPendObj) { WORLD.remove(npcPendObj); disposeObj(npcPendObj); npcPendObj = null; }
+  if (!pts.length) return;
+  const g = new THREE.Group(), z = .08;   // on the ground (drawn over everything), so where it shows is where a tap finds it
+  for (let k = 0; k < pts.length - (npcPendClosed ? 0 : 1) && pts.length > 1; k++) {   // the leg back to the start only once the user has joined it
+    const a = pts[k], b = pts[(k + 1) % pts.length], closing = false;
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, a.y, z), new THREE.Vector3(b.x, b.y, z)]);
+    const lc = legColour(pts, k), mat = closing ? new THREE.LineDashedMaterial({ color: lc, dashSize: 1.2, gapSize: .8, depthTest: false }) : new THREE.LineBasicMaterial({ color: lc, depthTest: false });
+    const l = new THREE.Line(geo, mat); if (closing) l.computeLineDistances(); l.renderOrder = 5; g.add(l);
+  }
+  pts.forEach((p, i) => { const col = i === 0 ? 0x2f9e57 : p.dwell > 0 ? 0xff6a00 : 0xffffff, r = i === 0 ? 1.1 : p.dwell > 0 ? .85 : .45;
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: col, depthTest: false })); m.position.set(p.x, p.y, z + .05); m.renderOrder = 6; g.add(m);
+    const o = new THREE.Mesh(new THREE.RingGeometry(r, r + .15, 20), new THREE.MeshBasicMaterial({ color: 0x3a2a20, depthTest: false })); o.position.set(p.x, p.y, z + .06); o.renderOrder = 6; g.add(o); });
+  g.traverse(o => o.frustumCulled = false); npcPendObj = g; WORLD.add(g);
+}
 {
   const cv = map.getCanvasContainer(), ground = e => { const r = map.getCanvas().getBoundingClientRect(); return groundAt(e.clientX - r.left, e.clientY - r.top); };
   cv.addEventListener('pointerdown', e => {
-    if (!npcMode || !npcSel || e.button !== 0) return;
+    if (!npcMode || !npcSel || npcPoint || e.button !== 0) return;
     const g = ground(e); if (!g || npcAt(g)) return;
     npcDraw = { pts: [g], x0: e.clientX, y0: e.clientY, line: null }; map.dragPan.disable(); e.stopPropagation();
   }, true);
   cv.addEventListener('pointermove', e => {
     if (!npcDraw) return; const g = ground(e); if (!g) return;
     const l = npcDraw.pts[npcDraw.pts.length - 1]; if (Math.hypot(g[0] - l[0], g[1] - l[1]) < 2) return; npcDraw.pts.push(g);
-    if (npcDraw.line) WORLD.remove(npcDraw.line);
+    if (npcDraw.line) { WORLD.remove(npcDraw.line); disposeObj(npcDraw.line); }
     npcDraw.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(npcDraw.pts.map(p => new THREE.Vector3(p[0], p[1], .5))), new THREE.LineBasicMaterial({ color: 0xff6a00, depthTest: false }));
     npcDraw.line.renderOrder = 5; npcDraw.line.frustumCulled = false; WORLD.add(npcDraw.line);
   });
   const up = e => {
-    if (!npcDraw) return; const d = npcDraw; npcDraw = null; map.dragPan.enable(); if (d.line) WORLD.remove(d.line);
+    if (!npcDraw) return; const d = npcDraw; npcDraw = null; map.dragPan.enable(); if (d.line) { WORLD.remove(d.line); disposeObj(d.line); }
     if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 10 || !npcSel) return;   // a tap: handled by the click
-    const G = npcSel.G, near = (p) => { let best = -1, bd = npcSel.kind === 'ped' ? 5 : 8; for (let i = 0; i < G.nodes.length; i++) { if (G.comp[i] !== G.main) continue; const q = G.nodes[i], dd = Math.hypot(q[0] - p[0], q[1] - p[1]); if (dd < bd) { bd = dd; best = i; } } return best; };
-    const stops = []; let last = null, acc = 0;
-    d.pts.forEach((p, i) => { if (i) acc += Math.hypot(p[0] - d.pts[i - 1][0], p[1] - d.pts[i - 1][1]); if (i && i < d.pts.length - 1 && acc < 12) return; acc = 0;
-      const k = near(p); if (k < 0 || k === last) return; last = k; stops.push([+G.nodes[k][0].toFixed(1), +G.nodes[k][1].toFixed(1), 0]); });   // only points on its track
-    if (stops.length < 2) { window.parent.postMessage({ type: 'tku-dev-npc-drawn', id: npcSel.id, stops: [], note: 'off' }, '*'); return; }
-    stops[stops.length - 1][2] = 10; stops[0][2] = 10;   // a short wait at each end of the line
-    window.parent.postMessage({ type: 'tku-dev-npc-drawn', id: npcSel.id, stops }, '*');
+    const line = d.pts.filter((p, i) => i === 0 || i === d.pts.length - 1 || i % 2 === 0).map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]);   // as drawn (the user: anywhere, not only on roads)
+    if (line.length < 2) return;
+    window.parent.postMessage({ type: 'tku-dev-npc-drawn', id: npcSel.id, line }, '*');
     npcDrawnClick = performance.now();
   };
-  for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, up);
+  for (const t of ['pointerup', 'pointercancel', 'mouseup']) addEventListener(t, up, true);   // on the window: the release may land off the canvas
 }
 let npcDrawnClick = 0;
+// point mode: a corner already placed can be dragged to a new spot (the page keeps the list: tku-dev-npc-ptmove)
+{
+  const cv = map.getCanvasContainer(); let drag = null;
+  const ground = e => { const r = map.getCanvas().getBoundingClientRect(); return groundAt(e.clientX - r.left, e.clientY - r.top); };
+  const pxDist = (p, e) => { const r = map.getCanvas().getBoundingClientRect(), q = map.project(toLngLat([p.x, p.y])); return Math.hypot(q.x - (e.clientX - r.left), q.y - (e.clientY - r.top)); };
+  // what is under the pointer: the nearest corner within reach (18 px, or its dot's size when zoomed in), else the nearest
+  // leg within 12 px of its line anywhere along it (a short leg too); a corner wins over a leg it touches
+  // what is under the pointer, all on the ground in plot metres, as three.js draws the dots and lines (MapLibre's own
+  // projection is a metre or more off from them on this plot, so a tap on a dot missed it): the nearest corner within
+  // reach (18 px, or its dot when zoomed in; less on a short leg, so the leg keeps its middle), else the nearest leg
+  // within 16 px of its line anywhere along it
+  const hitAt = e => {
+    const r = map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, P = npcPendPts;
+    const g = groundAt(x, y); if (!g) return null;
+    const perPx = Math.max(...[[16, 0], [-16, 0], [0, 16], [0, -16]].map(([ox, oy]) => { const q = groundAt(x + ox, y + oy); return q ? Math.hypot(q[0] - g[0], q[1] - g[1]) : 0; })) / 16;   // metres per pixel here (the most, as seen tilted)
+    if (!perPx) return null;
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    let ci = -1, cd = Infinity;
+    P.forEach((q, i) => { const d = Math.hypot(q.x - g[0], q.y - g[1]), nb = Math.min(dist(q, P[(i + 1) % P.length]) || Infinity, dist(q, P[(i - 1 + P.length) % P.length]) || Infinity);
+      const reach = Math.max(6 * perPx, Math.min(Math.max(18 * perPx, (i === 0 ? 1.1 : q.dwell > 0 ? .85 : .45) + 6 * perPx), nb * .4));
+      if (d < reach && d < cd) { cd = d; ci = i; } });
+    if (ci >= 0) return { i: ci };
+    let li = -1, ld = 16 * perPx;
+    for (let k = 0; k < P.length - (npcPendClosed ? 0 : 1) && P.length > 1; k++) { const A = P[k], B = P[(k + 1) % P.length], dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((g[0] - A.x) * dx + (g[1] - A.y) * dy) / L2)), d = Math.hypot(g[0] - A.x - dx * t, g[1] - A.y - dy * t); if (d < ld) { ld = d; li = k; } }
+    return li >= 0 ? { leg: li } : null;
+  };
+  window.__npcHit = (x, y) => { const r = map.getCanvas().getBoundingClientRect(); return hitAt({ clientX: r.left + x, clientY: r.top + y }); };   // for the tests
+  cv.addEventListener('pointerdown', e => {
+    if (!npcMode || !npcPoint || !npcPendPts.length || !npcSel || e.button !== 0) return;
+    const h = hitAt(e); if (!h) return;
+    drag = { ...h, x0: e.clientX, y0: e.clientY, moved: false }; map.dragPan.disable(); e.stopPropagation(); e.preventDefault();
+  }, true);
+  addEventListener('pointermove', e => {
+    if (!drag) return; if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 8) drag.moved = true; if (!drag.moved || drag.leg != null) return;   // a hand that shakes a little is still a tap
+    const g = ground(e); if (!g) return;
+    const pts = npcPendPts.map((p, i) => i === drag.i ? { ...p, x: +g[0].toFixed(1), y: +g[1].toFixed(1) } : p); npcPendShow(pts);
+  }, true);
+  const up = () => { if (!drag) return; const d = drag; drag = null; map.dragPan.enable(); npcDrawnClick = performance.now();   // no new corner from this tap
+    if (!npcSel) return;
+    if (d.leg != null) { if (!d.moved) window.parent.postMessage({ type: 'tku-dev-npc-legtoggle', id: npcSel.id, k: d.leg }, '*'); return; }   // a tap on a leg: reverse or not
+    if (d.moved) { const p = npcPendPts[d.i]; window.parent.postMessage({ type: 'tku-dev-npc-ptmove', id: npcSel.id, i: d.i, at: [p.x, p.y] }, '*'); }
+    else window.parent.postMessage({ type: 'tku-dev-npc-pttoggle', id: npcSel.id, i: d.i }, '*'); };   // a tap on a corner: stop or not
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, up, true);
+}
 function npcSelect(a) {
-  npcSel = a; const old = WORLD.getObjectByName('npc-mark'); if (old) WORLD.remove(old);
+  if (npcSel) npcSel.frozen = false;
+  if (a && npcPoint) a.frozen = true;   // it stops where it is while its route is drawn: that spot is the start
+  npcSel = a; const old = WORLD.getObjectByName('npc-mark'); if (old) { WORLD.remove(old); disposeObj(old); }
   if (a) { const m = new THREE.Mesh(new THREE.RingGeometry(a.kind === 'ped' ? .8 : a.kind === 'bus' ? 6.5 : 3.2, (a.kind === 'ped' ? .8 : a.kind === 'bus' ? 6.5 : 3.2) + .35, 32), new THREE.MeshBasicMaterial({ color: 0xff6a00 }));
     m.name = 'npc-mark'; m.position.z = .15; WORLD.add(m); npcMark = m; }
   window.parent.postMessage({ type: 'tku-dev-npc-picked', ...(a ? npcInfo(a) : { id: null }) }, '*');
@@ -1300,17 +1500,28 @@ let npcMark = null;
 
 /* ---------------- a tap on a building flies to it ---------------- */
 const ray = new THREE.Raycaster(), HIT = new THREE.Vector3();
-const buildingAt = (x, y) => { for (let i = PICKS.length - 1; i >= 0; i--) if (PICKS[i].fps.some(fp => inPoly([x, y], fp))) return PICKS[i]; return null; };
+// the building or landmark under a spot: when several hold it, the smallest (a statue in front of a hall: 旅者 stands
+// inside 松濤2館's outline, and a tap on her flew to the hall)
+const buildingAt = (x, y) => { let best = null, ba = Infinity;
+  for (let i = PICKS.length - 1; i >= 0; i--) { const P = PICKS[i], fp = P.fps.find(q => inPoly([x, y], q)); if (!fp) continue;
+    const a = areaOf(fp); if (a < ba) { ba = a; best = P; } }
+  return best; };
 function pickAt(px, py) {
   const r = map.getCanvas().getBoundingClientRect(), nx = (px / r.width) * 2 - 1, ny = -(py / r.height) * 2 + 1;
   // un-project through the map's matrix: the ray in plot metres
   const a = new THREE.Vector3(nx, ny, -1).applyMatrix4(camera.projectionMatrixInverse), b = new THREE.Vector3(nx, ny, 1).applyMatrix4(camera.projectionMatrixInverse);
   ray.set(a, b.sub(a).normalize());
-  for (const h of ray.intersectObjects(SOLIDS, false).slice(0, 8)) {
-    HIT.copy(h.point).addScaledVector(ray.ray.direction, .6);   // a little way in, so a hit on a wall falls inside the outline
-    const g = buildingAt(HIT.x, HIT.y); if (g) return g;
-  }
   const o = ray.ray.origin, d = ray.ray.direction, t = d.z ? -o.z / d.z : -1;   // flat landmarks (the track, the plazas): where the tap meets the ground
+  const hits = ray.intersectObjects(SOLIDS, false).slice(0, 8);
+  // a small thing (a statue, a booth) where the tap meets the ground, close to the first thing the ray hits: that one, not
+  // the hall just behind it (旅者 stands against 松濤2館's glass front)
+  if (t > 0 && hits.length) { const gx = o.x + d.x * t, gy = o.y + d.y * t, small = buildingAt(gx, gy), fp = small && small.fps.find(q => inPoly([gx, gy], q));
+    if (fp && areaOf(fp) < 80 && hits[0].point.distanceTo(new THREE.Vector3(gx, gy, 0)) < Math.max(6, (small.h || 0) * 2)) { pickAt.at = [gx, gy]; return small; } }
+  for (const h of hits) {
+    HIT.copy(h.point).addScaledVector(ray.ray.direction, .6);   // a little way in, so a hit on a wall falls inside the outline
+    const g = buildingAt(HIT.x, HIT.y); if (g) { pickAt.at = [HIT.x, HIT.y]; return g; }
+  }
+  pickAt.at = t > 0 ? [o.x + d.x * t, o.y + d.y * t] : null;   // where it was hit: which part of a landmark of many parts
   return t > 0 ? buildingAt(o.x + d.x * t, o.y + d.y * t) : null;
 }
 // a direction in plot coordinates as a compass bearing for the map (plot -> east/north, then clockwise from north)
@@ -1336,13 +1547,13 @@ function roadSide(x, y) {
 }
 // what a fly-to frames of a building or group: its biggest part and the parts close to it, linked within 40 m (the six
 // 宮燈教室 wings together; of 操場與球場, spread over the campus, the track and what stands by it)
-function framedParts(g) {
+function framedParts(g, seed = null, link = 40) {   // seed: start from that part (the one tapped), linking parts closer than `link` m
   if (!g.fps || g.fps.length < 2) return g.fps || null;
   const box = fp => { const xs = fp.map(p => p[0]), ys = fp.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
   const gap = (a, b) => Math.max(0, a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]);
   const parts = g.fps.map(fp => ({ fp, box: box(fp), area: areaOf(fp) })), big = parts.reduce((m, p) => p.area > m.area ? p : m);
-  const keep = [big];
-  for (let grew = true; grew;) { grew = false; for (const p of parts) if (!keep.includes(p) && keep.some(k => gap(k.box, p.box) < 40)) { keep.push(p); grew = true; } }
+  const keep = [seed ? parts.find(p => p.fp === seed) || big : big];
+  for (let grew = true; grew;) { grew = false; for (const p of parts) if (!keep.includes(p) && keep.some(k => gap(k.box, p.box) < link)) { keep.push(p); grew = true; } }
   return keep.map(p => p.fp);
 }
 // fly to a building or place, turned to face its front (a landmark's own view if it has one, else from the nearest road).
@@ -1351,7 +1562,12 @@ function framedParts(g) {
 // side that shows it is taken (45°, 90°, 135° either way, then from behind). It sits a little below the middle, clear of
 // the title card.
 const FLY_ZOOM = 18.2, FLY_ZOOM_MIN = 16.9, FLY_ZOOM_MAX = 19.6;
+// a view set on the development page (work/places.json views, by name): { c: [x, y], z, b, p }, the camera as it was
+const viewKey = g => String(g.name || '').replace(/ w\d+$/, '').trim();
 function flyTo(g) {
+  const key = viewKey(g), cv = key && EDITS.views && EDITS.views[key];
+  if (window.parent !== window) window.parent.postMessage({ type: 'tku-dev-flew', name: key, own: !!cv }, '*');
+  if (cv) return map.flyTo({ center: toLngLat(cv.c), zoom: cv.z, bearing: cv.b, pitch: cv.p, offset: [0, 0], duration: 1100 });
   const parts = framedParts(g), pts = parts ? parts.flat() : [g.at], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2, h = g.h || 0;
   const r = map.getCanvas().getBoundingClientRect();
@@ -1369,11 +1585,187 @@ function flyTo(g) {
   for (const turn of [0, 45, -45, 90, -90, 135, -135, 180]) if (!occluded(spot[0], spot[1], spot[2], toCamera(bearing + turn))) { bearing += turn; break; }
   map.flyTo({ center: toLngLat([x, y]), zoom, bearing, pitch, offset: [0, Math.round(r.height * .06)], duration: 1100 });
 }
+// the development page's road mode: a tap picks the road under it (a tile feature of the transportation layer), drawn
+// over in orange; its width is set on the page
+let roadMode = false;
+const MPP = z => 40075016.686 * Math.cos(META.lat * Math.PI / 180) / (512 * 2 ** z);   // metres per screen pixel at zoom z
+const metresWide = (get, extra = 0) => ['interpolate', ['exponential', 2], ['zoom'], 10, ['+', ['/', get, MPP(10)], extra], 24, ['+', ['/', get, MPP(24)], extra]];
+// roads set wider on the development page (work/places.json roads: { <key>: { w: metres, lines: [[[x, y] …] …], name } }):
+// drawn over the map's own road in its colours, at that width in metres. Only the piece of road joined to where it was
+// tapped: a tile feature's id is shared by roads that do not meet, so the piece is kept as its own lines.
+// the lines of a piece joined end to end into runs; each run can be made longer or shorter at either end (r.a at its
+// start, r.b at its end, in metres: more than 0 carries it on straight, less than 0 cuts it back)
+function roadRuns(lines) {
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5, runs = lines.map(l => l.slice());
+  for (let joined = true; joined;) { joined = false;
+    for (let i = 0; i < runs.length && !joined; i++) for (let j = 0; j < runs.length && !joined; j++) { if (i === j) continue;
+      const A = runs[i], B = runs[j];
+      if (near(A[A.length - 1], B[0])) runs[i] = A.concat(B.slice(1));
+      else if (near(A[A.length - 1], B[B.length - 1])) runs[i] = A.concat(B.slice(0, -1).reverse());
+      else continue;
+      runs.splice(j, 1); joined = true; } }
+  return runs;
+}
+function stretchRun(l, a, b) {
+  const cut = (p, d) => {   // d > 0: on past the first point, straight; d < 0: that far in from it
+    if (d > 0) { const u = [p[0][0] - p[1][0], p[0][1] - p[1][1]], n = Math.hypot(u[0], u[1]) || 1; return [[p[0][0] + u[0] / n * d, p[0][1] + u[1] / n * d], ...p]; }
+    let left = -d, q = p.slice();
+    while (q.length > 2) { const s = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]); if (s > left) break; left -= s; q.shift(); }
+    const s = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) || 1, t = Math.min(.98, left / s);
+    q[0] = [q[0][0] + (q[1][0] - q[0][0]) * t, q[0][1] + (q[1][1] - q[0][1]) * t]; return q;
+  };
+  let q = a ? cut(l, a) : l; if (b) q = cut(q.slice().reverse(), b).reverse(); return q;
+}
+// each run's ends (r.ends[i] = { a, b }; an older edit kept one a and b for all); r.cap: 'butt' (flat, the default) or 'round'
+const roadEnds = (r, n) => Array.from({ length: n }, (_, i) => (r && r.ends && r.ends[i]) || { a: +(r && r.a) || 0, b: +(r && r.b) || 0 });
+const roadIsPath = r => /path|foot|pedestrian|steps|cycle|track/.test((r && r.cls) || '');
+function roadEditsData() {
+  const F = [];
+  for (const [k, r] of Object.entries((EDITS && EDITS.roads) || {})) if (r && r.lines && r.w > 0) {
+    const runs = roadRuns(r.lines), E = roadEnds(r, runs.length), props = { key: k, w: r.w, path: roadIsPath(r), round: r.cap === 'round' };
+    runs.forEach((l, n) => F.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: stretchRun(l, +E[n].a || 0, +E[n].b || 0).map(toLngLat) } }));
+    if (r.hide && r.others) for (const l of r.others) F.push({ type: 'Feature', properties: { key: k + ':other', w: r.ow || 3, path: props.path, round: true }, geometry: { type: 'LineString', coordinates: l.map(toLngLat) } });
+  }
+  return { type: 'FeatureCollection', features: F };
+}
+const ROAD_EDIT_FILLS = [];   // the layers a tap can find a road already set on
+function addRoadEdits() {
+  const before = map.getStyle().layers.find(l => /^bridge_/.test(l.id) || l.type === 'symbol');
+  map.addSource('road-edits', { type: 'geojson', data: roadEditsData() });
+  // in the look's own road colours (applyLook sets them): a road with its edge, a footpath in the path colour; the ends
+  // flat or round as set (line-cap cannot change feature by feature: a layer for each); every edge below every road
+  const isP = ['==', ['get', 'path'], true], capOf = c => c === 'round' ? ['==', ['get', 'round'], true] : ['!=', ['get', 'round'], true];
+  // a footpath goes in just over the map's own footpaths, below its roads (as the map has it); a road over the roads
+  const L0 = map.getStyle().layers, lastPath = L0.map((l, i) => isPath(l) && !/tunnel|bridge/.test(l.id) ? i : -1).reduce((m, i) => Math.max(m, i), -1);
+  const overPaths = lastPath >= 0 && L0[lastPath + 1] ? L0[lastPath + 1].id : before && before.id;
+  const add = (id, cap, filter, colour, extra, under = before && before.id) => { map.addLayer({ id, type: 'line', source: 'road-edits', filter: ['all', capOf(cap), filter], layout: { 'line-cap': cap, 'line-join': 'round' },
+    paint: { 'line-color': colour, 'line-width': metresWide(['get', 'w'], extra) } }, under); PAINTS.push([id, 'line-color', colour, true]); };
+  for (const cap of ['butt', 'round']) add('road-edits-edge-' + cap, cap, ['!', isP], ROAD_EDGE, 1.5);
+  for (const cap of ['butt', 'round']) { add('road-edits-' + cap, cap, ['!', isP], ROAD, 0); add('road-edits-path-' + cap, cap, isP, ROAD, 0, overPaths); ROAD_EDIT_FILLS.push('road-edits-' + cap, 'road-edits-path-' + cap); }
+  map.addSource('road-pick', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'road-pick', type: 'line', source: 'road-pick', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ff6a00', 'line-opacity': .55, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 14, 3, 20, 16] } }, before && before.id);
+  map.addLayer({ id: 'road-pick-ends', type: 'circle', source: 'road-pick', filter: ['==', ['geometry-type'], 'Point'],   // the ends to drag: start green, the other end orange; other runs' starts grey
+    paint: { 'circle-radius': ['match', ['get', 'end'], 'other', 5, 8], 'circle-color': ['match', ['get', 'end'], 'start', '#2f9e57', 'end', '#e3731f', '#9a9a9a'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+}
+// the bus routes (BUS_ROUTES, from OpenStreetMap by tools/bus_routes.py): each way of each route a line, the two ways of
+// a route side by side, its stops as dots. Hidden until the development page turns a route on (tku-dev-bus).
+const BUS_COLOURS = { '756': '#2f6fd1', '紅27': '#e3731f', '紅28': '#c8352c' };
+function addBusRoutes() {
+  const R = typeof BUS_ROUTES !== 'undefined' ? BUS_ROUTES : []; if (!R.length) return;
+  const F = [];
+  R.forEach(r => { const back = /返程|回程/.test(r.name) ? 1 : 0, colour = BUS_COLOURS[r.ref] || '#555';
+    if (r.line.length > 1) F.push({ type: 'Feature', properties: { ref: r.ref, back, colour }, geometry: { type: 'LineString', coordinates: r.line } });
+    for (const st of r.stops || []) F.push({ type: 'Feature', properties: { ref: r.ref, colour, stop: true }, geometry: { type: 'Point', coordinates: st.at } }); });
+  const before = map.getStyle().layers.find(l => l.type === 'symbol');
+  map.addSource('bus-routes', { type: 'geojson', data: { type: 'FeatureCollection', features: F } });
+  const none = ['in', ['get', 'ref'], ['literal', []]];
+  map.addLayer({ id: 'bus-routes', type: 'line', source: 'bus-routes', filter: ['all', ['==', ['geometry-type'], 'LineString'], none], layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': ['get', 'colour'], 'line-opacity': .85, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 18, 5], 'line-offset': ['interpolate', ['linear'], ['zoom'], 12, ['*', ['-', ['get', 'back'], .5], 3], 18, ['*', ['-', ['get', 'back'], .5], 8]] } }, before && before.id);
+  map.addLayer({ id: 'bus-stops', type: 'circle', source: 'bus-routes', filter: ['all', ['==', ['geometry-type'], 'Point'], none],
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 18, 6], 'circle-color': '#fff', 'circle-stroke-color': ['get', 'colour'], 'circle-stroke-width': 2 } });
+}
+function showBusRoutes(refs) {
+  if (!map.getLayer('bus-routes')) return;
+  const f = ['in', ['get', 'ref'], ['literal', refs || []]];
+  map.setFilter('bus-routes', ['all', ['==', ['geometry-type'], 'LineString'], f]); map.setFilter('bus-stops', ['all', ['==', ['geometry-type'], 'Point'], f]);
+}
+function drawRoadEdits() { const s = map.getSource('road-edits'); if (s) s.setData(roadEditsData()); roadHides(); roadShow(); }
+// a road set to hide the map's own: its tile feature id gets the state { hide: true }; the map's road layers read it as
+// opacity 0 (applyLook). The id is shared by roads that do not meet: those are drawn again from r.others.
+let roadHidden = new Set();
+function roadHides() {
+  const src = (map.getStyle().layers.find(l => l['source-layer'] === 'transportation') || {}).source; if (!src) return;
+  const now = new Set(Object.entries((EDITS && EDITS.roads) || {}).filter(([, r]) => r && r.hide).map(([k]) => +String(k).split('@')[0]).filter(Number.isFinite));
+  for (const id of roadHidden) if (!now.has(id)) map.setFeatureState({ source: src, sourceLayer: 'transportation', id }, { hide: false });
+  for (const id of now) map.setFeatureState({ source: src, sourceLayer: 'transportation', id }, { hide: true });
+  roadHidden = now;
+}
+const hideable = v => { const h = ['boolean', ['feature-state', 'hide'], false];   // an opacity, 0 where the road is hidden
+  return Array.isArray(v) && v[0] === 'interpolate' ? v.map((x, i) => i >= 4 && i % 2 === 0 ? ['case', h, 0, x] : x) : ['case', h, 0, v == null ? 1 : v]; };
+// the road being set on the development page: { key, lines, run } (run: which of its runs the page's sliders and the
+// orange and green ends belong to)
+let roadCur = null, roadDragT = 0;
+function roadHandles() {
+  if (!roadCur) return [];
+  const runs = roadRuns(roadCur.lines), E = roadEnds(EDITS.roads && EDITS.roads[roadCur.key], runs.length);
+  return runs.map((l, n) => ({ n, line: l, cur: stretchRun(l, +E[n].a || 0, +E[n].b || 0) }));
+}
+function roadShow() {
+  const s = map.getSource('road-pick'); if (!s) return;
+  const pt = (q, end) => ({ type: 'Feature', properties: { end }, geometry: { type: 'Point', coordinates: toLngLat(q) } });
+  s.setData({ type: 'FeatureCollection', features: roadHandles().flatMap(h => [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: h.cur.map(toLngLat) } },
+    ...(h.n === roadCur.run ? [pt(h.cur[0], 'start'), pt(h.cur[h.cur.length - 1], 'end')] : [pt(h.cur[0], 'other')])]) });
+}
+// dragging an end: past the end, straight on (longer); back along the road, shorter
+{
+  const cv = map.getCanvasContainer(); let drag = null;
+  const px = q => { const r = map.project(toLngLat(q)); return [r.x, r.y]; };
+  cv.addEventListener('pointerdown', e => {
+    if (!roadMode || !roadCur || e.button !== 0) return;
+    const r = map.getCanvas().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const h = roadHandles().find(h => h.n === roadCur.run); if (!h) return;
+    const ends = [['a', h.cur[0]], ['b', h.cur[h.cur.length - 1]]].map(([w, q]) => [w, Math.hypot(px(q)[0] - x, px(q)[1] - y)]).sort((u, v) => u[1] - v[1]);
+    if (ends[0][1] > 16) return;
+    drag = { which: ends[0][0], line: ends[0][0] === 'a' ? h.line : h.line.slice().reverse(), run: h.n }; map.dragPan.disable(); e.stopPropagation(); e.preventDefault();
+  }, true);
+  const value = (g, p) => {   // how far past (more than 0) or back along (less than 0) the line's first point the pointer is
+    const u = [p[0][0] - p[1][0], p[0][1] - p[1][1]], n = Math.hypot(u[0], u[1]) || 1, d = ((g[0] - p[0][0]) * u[0] + (g[1] - p[0][1]) * u[1]) / n;
+    if (d >= 0) return d;
+    let run = 0, best = 0, bd = Infinity, total = 0;
+    for (let k = 0; k < p.length - 1; k++) { const a = p[k], b = p[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, t = Math.max(0, Math.min(1, ((g[0] - a[0]) * dx + (g[1] - a[1]) * dy) / (L * L)));
+      const dd = Math.hypot(g[0] - a[0] - dx * t, g[1] - a[1] - dy * t); if (dd < bd) { bd = dd; best = run + L * t; } run += L; total = run; }
+    return -Math.min(best, total - 1);
+  };
+  addEventListener('pointermove', e => {
+    if (!drag) return; const r = map.getCanvas().getBoundingClientRect(), g = groundAt(e.clientX - r.left, e.clientY - r.top); if (!g) return;
+    window.parent.postMessage({ type: 'tku-dev-road-end', key: roadCur.key, run: drag.run, which: drag.which, v: +value(g, drag.line).toFixed(1) }, '*');
+  }, true);
+  const up = () => { if (!drag) return; drag = null; map.dragPan.enable(); roadDragT = performance.now(); window.parent.postMessage({ type: 'tku-dev-road-end', key: roadCur && roadCur.key, final: true }, '*'); };
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, up, true);
+}
+// the lines of tile features with this id, joined where their ends meet (within 1.5 m); the group that passes nearest the tap
+function roadPiece(src, id, tap) {
+  const parts = [];
+  for (const f of map.querySourceFeatures(src, { sourceLayer: 'transportation', filter: ['==', ['id'], id] })) {
+    const g = f.geometry, L = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+    for (const l of L) if (l.length > 1) parts.push(l.map(p => toPlot(p)).map(([x, y]) => [+x.toFixed(1), +y.toFixed(1)]));
+  }
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.5, ends = l => [l[0], l[l.length - 1]];
+  const grp = parts.map((_, i) => i), find = i => grp[i] === i ? i : (grp[i] = find(grp[i]));
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++)
+    if (ends(parts[i]).some(a => parts[j].some(b => near(a, b))) || ends(parts[j]).some(a => parts[i].some(b => near(a, b)))) grp[find(i)] = find(j);
+  const segD = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); };
+  let best = -1, bd = Infinity;
+  parts.forEach((l, i) => { for (let k = 0; k < l.length - 1; k++) { const d = segD(tap, l[k], l[k + 1]); if (d < bd) { bd = d; best = i; } } });
+  roadPiece.others = [];
+  if (best < 0) return [];
+  const g0 = find(best), once = () => { const seen = new Set(); return l => { const k = l.map(p => p.join()).join(';'); if (seen.has(k)) return false; seen.add(k); return true; }; };   // tiles repeat a road along their edges: one copy of each line
+  roadPiece.others = parts.filter((_, i) => find(i) !== g0).filter(once());   // roads that share its id but do not meet it
+  return parts.filter((_, i) => find(i) === g0).filter(once());
+}
+const ROAD_W = { motorway: 14, trunk: 12, primary: 11, secondary: 9, tertiary: 8, minor: 6, service: 4, track: 3, path: 2.2 };
 map.on('click', e => {
+  if (roadMode) {
+    if (performance.now() - roadDragT < 400) return;   // the end of a drag, not a tap
+    const box = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], tap = groundAt(e.point.x, e.point.y);
+    const hit = map.queryRenderedFeatures(box), own = hit.find(q => ROAD_EDIT_FILLS.includes(q.layer.id));   // a road already set: pick it again
+    if (own) { const k = own.properties.key, r = EDITS.roads[k]; roadCur = { key: k, lines: r.lines, run: 0 }; roadShow();
+      window.parent.postMessage({ type: 'tku-dev-road-picked', key: k, name: r.name || '', cls: r.cls || '', w: r.w, lines: r.lines, runs: roadRuns(r.lines).length }, '*'); return; }
+    const f = hit.find(q => q.sourceLayer === 'transportation' && q.id != null && !/rail/.test(q.layer.id));
+    if (f && tap) { const lines = roadPiece(f.source, f.id, tap), nm = map.querySourceFeatures(f.source, { sourceLayer: 'transportation_name', filter: ['==', ['id'], f.id] })[0];
+      const cls = f.properties.subclass || f.properties.class || '', c = lines[0] && lines[0][Math.floor(lines[0].length / 2)];
+      const key = f.id + '@' + (c ? c.map(v => Math.round(v)).join(',') : '0');
+      roadCur = { key, lines, run: 0 }; roadShow();
+      window.parent.postMessage({ type: 'tku-dev-road-picked', key, name: (nm && nm.properties.name) || '', cls, w: ROAD_W[f.properties.class] || 5, lines, others: roadPiece.others, ow: ROAD_W[f.properties.class] || 5, runs: roadRuns(lines).length }, '*'); }
+    else { roadCur = null; roadShow(); window.parent.postMessage({ type: 'tku-dev-road-picked', key: null }, '*'); }
+    return;
+  }
   if (npcMode) {   // NPC mode: a tap on a person or vehicle picks it; with one picked, a tap elsewhere adds a stop to its route
     if (performance.now() - npcDrawnClick < 400) return;   // the end of a drawn line, not a tap
     const g = groundAt(e.point.x, e.point.y); if (!g) return; const a = npcAt(g);
-    if (a) npcSelect(a);
+    if (a && !(npcPoint && npcPendN)) npcSelect(a);
+    else if (npcSel && npcPoint) window.parent.postMessage({ type: 'tku-dev-npc-pt', id: npcSel.id, at: [+g[0].toFixed(1), +g[1].toFixed(1)] }, '*');   // corners and legs: their own pointer handler
     else if (npcSel) window.parent.postMessage({ type: 'tku-dev-npc-addstop', id: npcSel.id, at: [+g[0].toFixed(1), +g[1].toFixed(1)] }, '*');
     return;
   }
@@ -1396,7 +1788,22 @@ function flyToEntry(it) {
 const centreOf = g => { const pts = g.fps ? g.fps.flat() : [g.at], xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; };
 function goTo(g) {
-  if (mode !== '2d') return flyTo(g);
+  if (mode !== '2d') {
+    // a landmark of many parts spread out (操場與球場: the track, and courts all over the campus): the part tapped and those
+    // right beside it (a row of courts), from its own side, not the landmark's own view of its biggest part
+    const at = pickAt.at;
+    if (g.fps && g.fps.length > 1 && at) {
+      const d = fp => inPoly(at, fp) ? 0 : Math.min(...fp.map(p => Math.hypot(p[0] - at[0], p[1] - at[1])));
+      const seed = g.fps.reduce((m, fp) => d(fp) < d(m) ? fp : m);
+      // the landmark's own view (set on the development page, or in work/city.json) looks at one part: only that part and
+      // those beside it fly there; the biggest part when it has no view
+      const own = (EDITS.views || {})[viewKey(g)], cv = own ? own.c : (viewFor(g) || {}).camera, hp = cv && (Array.isArray(cv) ? cv : [cv.x, cv.y]);
+      const dh = fp => hp ? (inPoly(hp, fp) ? 0 : Math.min(...fp.map(p => Math.hypot(p[0] - hp[0], p[1] - hp[1])))) : -areaOf(fp);
+      const home = g.fps.reduce((m, fp) => dh(fp) < dh(m) ? fp : m);
+      if (seed !== home) return flyTo({ name: `${g.name}・${g.fps.indexOf(seed) + 1}`, fps: framedParts({ fps: g.fps.filter(fp => fp !== home) }, seed, 6), h: 3 });   // the courts beside it, not the track   // its own name: a view can be set for it on the development page
+    }
+    return flyTo(g);
+  }
   const b = BBS.find(q => q.building && (q.building === g || (g.name && q.building.name === g.name)));
   return b ? focusIcon(b) : openIcon(null);
 }

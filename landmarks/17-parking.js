@@ -21,6 +21,18 @@ const inRing = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < 
 // a parked car, in the cars' common shape and colours (the user: one style for every car)
 const CAR_COLS = () => CAR_PALETTE;
 function parkCar(c, ax, k) { const C = CAR_COLS(); return vehicleShape(c, ax, C[k % C.length]); }
+// the middle lines of a narrow lane drawn as one thin outline (E區's lane round 松濤5館): each long edge paired with the
+// edge facing it, the line half way between
+function bandLines(fp) {
+  const E = fp.map((a, i) => [a, fp[(i + 1) % fp.length]]).filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 15), out = [], used = new Set();
+  const dir = ([a, b]) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
+  E.forEach((e, i) => { if (used.has(i)) return; const u = dir(e); let best = -1, bd = 8;
+    E.forEach((f, j) => { if (j === i || used.has(j)) return; const w = dir(f); if (Math.abs(u[0] * w[0] + u[1] * w[1]) < .97) return;
+      const m = [(f[0][0] + f[1][0]) / 2, (f[0][1] + f[1][1]) / 2], gap = Math.abs((m[0] - e[0][0]) * -u[1] + (m[1] - e[0][1]) * u[0]); if (gap < bd) { bd = gap; best = j; } });
+    if (best < 0) return; used.add(i); used.add(best); const f = E[best], same = u[0] * dir(f)[0] + u[1] * dir(f)[1] > 0, f0 = same ? f[0] : f[1], f1 = same ? f[1] : f[0];
+    out.push([[(e[0][0] + f0[0]) / 2, (e[0][1] + f0[1]) / 2], [(e[1][0] + f1[0]) / 2, (e[1][1] + f1[1]) / 2]]); });
+  return out;
+}
 // one park area: asphalt, stall lines across its long side, cars in some stalls, and its own extras
 function parkArea(ring, key, extras, o = {}) {   // o.bus: a bus park, wide bays and no cars; o.avoid: rings to keep clear
   const fp = ccw(ring), B = ringBox(fp), { c, ax, n, L, W } = B, P = (s, t) => [c[0] + ax[0] * s + n[0] * t, c[1] + ax[1] * s + n[1] * t];
@@ -28,7 +40,18 @@ function parkArea(ring, key, extras, o = {}) {   // o.bus: a bus park, wide bays
     let s = shape(atZ(fp, .07), '#5d5f61', .3);
     const rows = W >= 9 ? [-W / 2 + 2.6, W / 2 - 2.6] : [0];   // one row of stalls in a strip, two facing rows in a wide area
     const across = W >= 9 ? 5 : Math.min(5, W * .9);
-    for (const t of rows) for (let k = -L / 2 + 1.25, i = 0; k < L / 2 - 1.2; k += 2.5, i++) {
+    // a narrow strip along a road, or the lane bent round 松濤5館: the cars park along the road, end to end (the user's
+    // notes, 2026-11-30), in stalls 6 m long marked by short lines across
+    const runs = o.band ? bandLines(fp) : W < 4.5 && !o.bus ? [[P(-L / 2, 0), P(L / 2, 0)]] : null;
+    if (runs) for (const [a, b] of runs) {
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d], v = [-u[1], u[0]], hw = Math.min(1.25, W / 2);
+      const at = (k2, t) => [a[0] + u[0] * k2 + v[0] * t, a[1] + u[1] * k2 + v[1] * t], e0 = o.band ? 2 : .5;
+      for (let k = e0; k <= d - e0 + .01; k += 6) {
+        s += edge([...at(k, -hw), .09], [...at(k, hw), .09], '#f1efe8', .05);
+        if (k + 6 <= d - e0 + .01) PARK_SPOTS.push({ p: at(k + 3, 0), dir: u, lot: key, along: true });
+      }
+    }
+    else for (const t of rows) for (let k = -L / 2 + 1.25, i = 0; k < L / 2 - 1.2; k += 2.5, i++) {
       const q = P(k, t); if (!inRing(q, fp) || (o.avoid || []).some(r => inRing(q, r))) continue;
       if (o.bus) continue;   // the bus park: its bays and buses below
       const a = P(k - 1.25, t - across / 2), b = P(k - 1.25, t + across / 2);
@@ -49,7 +72,7 @@ function parkArea(ring, key, extras, o = {}) {   // o.bus: a bus park, wide bays
       PARK_SPOTS.push({ p: near, dir: face, lot: key, bus: 'red28' });
       const pt = (k, t) => P(k, t * back);   // the pergola: posts along the back, beams over the bays, vines on top
       for (let k = s0; k <= -s0 + .01; k += 4) { s += stick([...pt(k, W / 2 - .5), 0], [...pt(k, W / 2 - .5), 3.3], .08, '#6d6a62') + stick([...pt(k, W / 2 - .5), 3.3], [...pt(k, -W / 2 + 2.5), 3.1], .06, '#6d6a62'); }
-      for (let k = s0 + 1; k < -s0; k += 2.2) s += ball([...pt(k, W / 2 - 3), 3.5], 1.5, soft('#5f8a4c'), .3);
+      for (let k = s0 + 1; k < -s0; k += 2.2) s += ball([...pt(k, -W / 2 + 2.6), 3.5], 1.5, soft('#5f8a4c'), .3);   // the vines up on the pergola, over its far ends by the station's wall (the user marked it)
     }
     return s + (extras ? extras(B, P, fp) : '');
   });
@@ -99,8 +122,11 @@ function carParks() {
     k.rings.forEach((r, i) => {
       let ex = (PARK_EXTRAS[k.name] || [])[0] || null;
       if (k.name === 'C區停車場' && r === big) ex = parkHedges;   // the big one by 文學館
-      if (k.name === 'E區停車場' && r !== big) ex = parkCarports;
-      out.push(parkArea(r, k.name + i, ex, { bus: k.name === '校車停車場', avoid }));
+      // E區: the carports only over the long strip by 工學大樓; the short strip, the narrow one and the lane round 松濤5館 have
+      // none (the user's photos and notes)
+      const band = k.name === 'E區停車場' && r.length > 8;   // the lane round 松濤5館
+      if (k.name === 'E區停車場') ex = ringBox(ccw(r)).L > 50 && !band ? parkCarports : null;
+      out.push(parkArea(r, k.name + i, ex, { bus: k.name === '校車停車場', avoid, band }));
       const B = ringBox(ccw(r)), P = (s, t) => [B.c[0] + B.ax[0] * s + B.n[0] * t, B.c[1] + B.ax[1] * s + B.n[1] * t];
       if (ex === parkHedges) trees.push(...hedgeIslands(B, P), ...hedgeTrees(B, P));
       if (k.name === 'A區停車場') trees.push(...banyansA(B, P));
