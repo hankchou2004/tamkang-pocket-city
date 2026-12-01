@@ -4,8 +4,8 @@
   python tools/build.py --check 168,-62          # also six turns and a top view around plot point x,y, by day and by
                                                  # night, each sheet in one image (shots/check.png, shots/check-night.png)
   python tools/build.py --check 168,-62 --zoom 19 --at 2026-11-27T18:30 --wx rain
-  python tools/build.py --app                    # also the phone app (_site/app/) and the development page (_site/dev/),
-                                                 # both from the local-only app/ and dev/ folders
+  python tools/build.py --app                    # also the phone app (_site/app/, from app/) and the development page
+                                                 # (_site/dev/, from the local-only dev/ folder)
 
 The page: vendor/three (three.js r159, MIT), proto/kit3d.js (the drawing parts as 3D geometry), the landmark files
 (landmarks/, joined in name order, 00-common.js first, into build/landmarks.js), proto/maplibre.js and proto/maplibre.html.
@@ -175,8 +175,8 @@ def build_page(site='_site'):
 
 def build_app(site='_site'):
     """The phone app (site/app/: the map with the PWA links, manifest, service worker and icons from app/) and the
-    development page (site/dev/: the map in a phone frame, the environment panel and the campus list). app/ and dev/
-    are kept out of the repository: without them, the app page is built alone."""
+    development page (site/dev/: the map in a phone frame, the environment panel and the campus list). dev/ is kept out
+    of the repository: without it (GitHub Pages), the app is built alone."""
     html = build_page(site)
     has_shell = os.path.isfile(os.path.join(ROOT, 'app', 'head.html'))
     if has_shell:
@@ -205,7 +205,7 @@ def check(site, at_xy, zoom, at, wx):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--app', action='store_true', help='also the phone app and the development page (local app/, dev/)')
+    ap.add_argument('--app', action='store_true', help='also the phone app (app/) and the development page (local dev/)')
     ap.add_argument('--check', metavar='X,Y', help='plot metres: render six turns and a top view around this point, by day and night')
     ap.add_argument('--zoom', type=float, default=18.6, help='map zoom for --check (default 18.6: about 100 m across a phone)')
     ap.add_argument('--at', help='--check: the moment, e.g. 2026-11-27T18:30 (Taiwan time)')

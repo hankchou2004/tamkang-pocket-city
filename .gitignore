@@ -9,6 +9,5 @@ work/*-district.svg
 __pycache__/
 _site/
 
-# local only: the phone app shell and the development page (python tools/build.py --app)
-app/
+# local only: the development page (python tools/build.py --app); the phone app shell (app/) is in the repository
 dev/

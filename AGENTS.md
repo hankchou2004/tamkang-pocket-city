@@ -65,4 +65,4 @@ python tools/bus_routes.py                     # 重新抓 756、紅27、紅28 �
    - 用 `python tools/build.py --check <x>,<y>` 看總覽圖：六個方向沒有破洞、穿模、方向錯誤，夜景正常。
    - 工具回報主控台沒有錯誤。
 8. **協作方式**：協作者都是寫程式的人，fork 後開 Pull Request。
-9. **不要推送或提交，除非使用者要求**。`app/`、`dev/` 是維護者本機專用的資料夾，不在 repo 裡；沒有它們也能正常開發。
+9. **不要推送或提交，除非使用者要求**。`dev/` 是維護者本機專用的資料夾，不在 repo 裡；沒有它也能正常開發。`app/` 是手機 App 版的外殼（manifest、service worker、圖示），GitHub Pages 會一起發布到 `/app/`。

@@ -4,6 +4,8 @@
 
 **線上瀏覽：** https://hankchou2004.github.io/tamkang-pocket-city/ （`main` 更新後由 GitHub Actions 自動重建）
 
+**手機 App：** https://hankchou2004.github.io/tamkang-pocket-city/app/ ，用手機開啟後「加入主畫面」（iPhone 用 Safari 的分享選單，Android 用 Chrome 的選單），就會以全螢幕 App 開啟。
+
 - **3D**（預設）：可以自由移動、旋轉、傾斜，點建築會飛到它的正面。
 - **2D**：正上方俯視，顯示路名，校內的建築與設施以公共圖標標示，點一下顯示全名。
 
