@@ -86,7 +86,8 @@ function songtao2() {
     s += solid(ccw([wzP(-.2, -.2), wzP(WZ.W + .2, -.2), wzP(WZ.W + .2, WZ.D + .3), wzP(-.2, WZ.D + .3)]), 7.6, 8.4, '#8d918f', '#9a9e9b');   // the grey fascia
     return s;
   };
-  return obj(ccw(b.ring), h + 2.5, () => vis([WZ.n[0], WZ.n[1], 0]) ? hall() + glass() : glass() + hall());
+  // two parts: the hall and the art centre's glass box, so a tap can tell 松濤2館 from 文錙藝術中心
+  return [obj(ring, h + 2.5, hall), obj(box, 8.4, glass)];
 }
 
 // 松濤4館: light blue walls with white vertical fins on both long faces

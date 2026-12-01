@@ -45,7 +45,36 @@ function shouChien() {
   const b = findBuilding(SQ); if (!b) return null;
   const ring = ccw(b.ring), c = b.obb.c, F = 4.4;
   return obj(ring, 4 * F + 1.2, () => {
-    let s = block(ring, 0, F, { facade: 'glass', wall: '#cfd0cc', top: '#d9dad6', shop: 'none', floor: F, glass: ['#55646a', '#5d6d73'], frame: '#e7e7e2' }).draw();
+    // 同舟廣場 (淡江時報 46751, 50771: the ground floor's semi-open atrium, open on its sides, for club events in any
+    // weather; opened with the building in 2017): the ground floor is enclosed only west of it; where OSM puts the plaza
+    // (the building's east part) the floors above stand on square fair-faced concrete columns over a grey tiled floor.
+    // Its extent, the columns' places and the wall it shares with the hall are 推定.
+    const { ax } = b.obb, nx = [-ax[1], ax[0]], at = (sv, t) => [c[0] + ax[0] * sv + nx[0] * t, c[1] + ax[1] * sv + nx[1] * t];
+    const lo = (p) => (p[0] - c[0]) * ax[0] + (p[1] - c[1]) * ax[1], CUT = 12;
+    const west = [];   // the outline cut at sv = CUT, the part west of it
+    for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length], sp = lo(p), sq = lo(q);
+      if (sp <= CUT) west.push(p);
+      if ((sp - CUT) * (sq - CUT) < 0) { const t = (CUT - sp) / (sq - sp); west.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }
+    let s = block(ccw(west), 0, F, { facade: 'glass', wall: '#cfd0cc', top: '#d9dad6', shop: 'none', floor: F, glass: ['#55646a', '#5d6d73'], frame: '#e7e7e2' }).draw();
+    const east = ring.filter(p => lo(p) > CUT);
+    if (east.length) {   // the plaza: its tiled floor, columns along its open edges, the fair-faced wall behind it to the north
+      const plaza = ccw([...west.filter(p => Math.abs(lo(p) - CUT) < .01), ...east]);
+      s += shape(atZ(plaza, .06), '#9c9c98', .3);
+      for (let sv = CUT + 2; sv < 36; sv += 3) for (let t = -13; t < 17; t += 3) { const q = at(sv, t); if (((sv + t) / 3 | 0) % 2 && inPolyK(q, plaza)) s += shape(atZ(ccw([at(sv, t), at(sv + 3, t), at(sv + 3, t + 3), at(sv, t + 3)]), .07), '#b4b3ae', 0); }
+      for (const [sv, t] of [[CUT + 7, -12], [CUT + 15, -12.6], [CUT + 21, -12.4], [33.5, -4], [34.5, 6], [CUT + 7, 2], [CUT + 15, 2], [CUT + 21, 2]]) { const q = at(sv, t);
+        s += solid(ccw([at(sv - .4, t - .4), at(sv + .4, t - .4), at(sv + .4, t + .4), at(sv - .4, t + .4)]), 0, F, '#bdbcb6', '#c7c6c0'); }
+      s += solid(ccw([at(CUT - .1, -13), at(CUT + .35, -13), at(CUT + .35, 17.5), at(CUT - .1, 17.5)]), 0, F, '#c4c3bd', '#cfcec8');   // the wall to the hall
+      s += solid(ccw([at(CUT, 16.9), at(28, 16.9), at(28, 17.5), at(CUT, 17.5)]), 0, F, '#c4c3bd', '#cfcec8');                   // the north wall
+      for (let sv = CUT + 1; sv < 28; sv += 1.2) for (let z = .6; z < F; z += 1.1) { const q = at(sv, 16.85); s += ball([q[0], q[1], z], .03, soft('#8f8e88'), 0); }   // its tie holes
+      // 淡江願景牆 「漫遊未來」 (淡江時報 52734: unveiled 2020-11-07 in 同舟廣場, the campus's first public artwork, by 林舜龍):
+      // a forged-steel convex and a concave mirror 240 cm across at either end, three round mirrors linked between each,
+      // a native seed at the middle, native branches below. On the north wall (where OSM puts it); its length is 推定.
+      const W0 = 15.2, W1 = 25.8, mid = (W0 + W1) / 2, disc = (sv, r, z, col) => { const pts = []; for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2; const q = at(sv + Math.cos(a) * r, 16.8); pts.push([q[0], q[1], z + Math.sin(a) * r]); } return shape(pts.reverse(), col, .3); };
+      s += disc(W0, 1.2, 1.6, '#c9ced2') + disc(W1, 1.2, 1.6, '#aeb6ba');                                    // the convex and the concave mirror
+      for (let k = 0; k < 6; k++) { const sv = W0 + 1.8 + k * (W1 - W0 - 3.6) / 5; s += disc(sv, .32, 1.75, '#e4e7e9'); }   // the round mirrors between
+      s += ball([...at(mid, 16.6), 1.0], .22, soft('#8a6a44'), .2);                                         // the seed
+      for (let k = 0; k < 7; k++) { const sv = W0 + k * (W1 - W0) / 6; s += stick([...at(sv, 16.6), .15], [...at(sv + .9, 16.5), .55], .05, '#6e5238'); }   // branches below
+    }
     s += block(toward(c, ring, 1.0), F, 3 * F, { facade: 'office', wall: '#dcddd8', top: '#d9dad6', shop: 'none', floor: F, bay: 2.2, glass: ['#5a6a70', '#647479'], frame: '#eeeeea', trim: '#f4f4f0' }).draw();
     s += block(toward(c, ring, .9), 3 * F, 4 * F, { facade: 'office', wall: '#dcddd8', top: '#d3d4cf', shop: 'none', floor: F, bay: 2.2, glass: ['#5a6a70'], frame: '#eeeeea' }).draw();
     s += shape(atZ(toward(c, ring, .78), 4 * F + .05), '#a9c68e', .4);                 // roof garden

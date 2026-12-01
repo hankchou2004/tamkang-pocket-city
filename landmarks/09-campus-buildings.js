@@ -139,7 +139,7 @@ LANDMARKS.push(
   { name: '商管大樓 w461340669', ids: [BIZ_LOW], build: bizLow },
   { name: '傳播館', ids: [COMM_A], build: commHall(COMM_A, 5) },
   { name: '傳播館 w235418089', ids: [COMM_B], build: commHall(COMM_B, 4) },
-  { name: '學生活動中心', ids: [SAC], build: studentCentre },
+  { name: '學生活動中心', ids: [SAC, 'w295944658'], build: studentCentre },   // w295944658: the colonnade's roof (building=roof), drawn here as the colonnade, not as a block that hid the post office
   { name: '視聽教育館', ids: [AV], build: avHall },
   { name: '瀛苑', ids: [YING], build: yingYuan },
   ...FACULTY.map(id => ({ name: '實棟學人宿舍 ' + id, ids: [id], build: facultyHouse(id) })),

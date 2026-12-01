@@ -144,3 +144,30 @@
 
 ## 公車路線
 - 756、紅27、紅28 的路線與站牌：OpenStreetMap 公車路線關聯（route=bus），經 Overpass API 由 tools/bus_routes.py 抓取到 work/bus_routes.json（© OpenStreetMap contributors, ODbL）。
+
+## 室內店家
+- 麗文校園書局、Straight A Apple 授權校園店：使用者提供的照片各一張（只看不存）；位置取自 OpenStreetMap（node 4384925892、9239394953，麗文的營業時間 opening_hours 也取自此）；樓層（商管大樓 1 樓）由使用者提供。
+- 迦南中庭餐廳：使用者提供的 Google 街景截圖（2025-02，只看不存）；位置取自 OpenStreetMap（node 4489678291）。
+- 小木屋鬆餅、全家便利商店（會文館）：使用者提供的 Google 街景截圖各一張（只看不存）；店面朝文學館由使用者提供；位置取自 OpenStreetMap（node 4489678290 等）。
+- 古今中外（覺生紀念圖書館地下 1 樓）：katehuang301 的部落格文章（2018-10-22）https://katehuang301.pixnet.net/blog/posts/10349037482 — 1996 年開業的校園西餐簡餐、門口流線型櫃台、復古西餐廳氣氛、暖黃燈光、空間寬敞、營業時間；位置取自 OpenStreetMap。只讀文字，沒有看照片。
+- 淡江大學郵局、i郵箱（郵局、商管學院、松濤五館）：使用者提供的 Google 街景截圖 3 張（2025-02，只看不存）；位置取自 OpenStreetMap（post_office、parcel_locker 節點）。
+
+## 同舟廣場、願景牆與休憩區（淡江時報，PDF 只讀，照片只看不存）
+- 同舟廣場：https://tkutimes.az.tku.edu.tw/fpdf/29182.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/46751.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/47715.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/50771.pdf
+- 淡江願景牆「漫遊未來」（林舜龍，2020）：https://tkutimes.az.tku.edu.tw/fpdf/52734.pdf
+- 文學館南側休憩區（文化休憩區、行人徒步區）：https://tkutimes.az.tku.edu.tw/fpdf/16754.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/30211.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/33950.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/52270.pdf
+- 商管大樓北側休憩區：https://tkutimes.az.tku.edu.tw/fpdf/33446.pdf
+- 日式庭園：沒有找到外觀資料（只有泛稱，例如 https://tkutimes.az.tku.edu.tw/fpdf/2156.pdf ），整個示意。
+
+## 室內廳室（淡江時報 PDF、場地借用頁；照片只看不存）
+- 宮燈展覽廳、表演廳、茶藝廳：https://tkutimes.az.tku.edu.tw/fpdf/3257.pdf
+- 文錙音樂廳：https://spacerental.tku.edu.tw/space_detail.aspx?id=18 （平面圖、照片）、https://tkutimes.az.tku.edu.tw/fpdf/29869.pdf
+- 驚聲國際會議廳：https://tkutimes.az.tku.edu.tw/fpdf/49035.pdf 、https://spacerental.tku.edu.tw/space_detail.aspx?id=92
+- 覺生國際會議廳：https://tkutimes.az.tku.edu.tw/fpdf/49036.pdf 、https://spacerental.tku.edu.tw/space_detail.aspx?id=124
+- 實驗劇場：https://tkutimes.az.tku.edu.tw/fpdf/22996.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/26178.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/56396.pdf
+- 健康中心（衛生保健組）：https://tkutimes.az.tku.edu.tw/fpdf/5665.pdf
+- 達文西樂創基地：https://usr.tku.edu.tw/UsrResDtl.cshtml?Newsid=56062 、https://tkutimes.az.tku.edu.tw/fpdf/49064.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/51944.pdf
+- 松濤廣場、牧羊草坪：只找到泛稱與改建計畫（https://tkutimes.az.tku.edu.tw/fpdf/58902.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/22494.pdf ），沒有補畫。
+- 美食廣場（松濤館地下樓）：https://tkutimes.az.tku.edu.tw/fpdf/59546.pdf （2025 整修後照片）、https://tkutimes.az.tku.edu.tw/fpdf/25622.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/14665.pdf （入口招牌，2014）、https://tkutimes.az.tku.edu.tw/fdoc/7879.doc 、https://tkutimes.az.tku.edu.tw/fdoc/7863.doc （1999 改建、入口）
+- 鳳凰噴水池的水柱：淡江時報「尋訪淡江的故事」照片、中央社空拍（Google 圖片搜尋，只看不存）。
+- 水舞廣場（景觀噴泉）的噴水：https://tkutimes.tku.edu.tw/dtl.aspx?no=6187 （2000-11-08 文錙藝術中心特別報導，電腦控制、十五種花式噴水；照片只看不存）

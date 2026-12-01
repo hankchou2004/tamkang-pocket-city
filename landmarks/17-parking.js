@@ -7,7 +7,6 @@
      roofs over the stalls by 工學大樓, a stall for wheelchairs.
    The stalls' direction (along each area's long side), the cars and where each feature stands are 示意. The parks keep
    their own list entries and icons (CAMPUS_EXTRAS); these are their ground, drawn and movable but not listed again. */
-const PARK_CARS = ['#e9e9e6', '#bfc3c6', '#55595e', '#2f3134', '#8b9399', '#3f5878', '#e9e9e6', '#a43a33', '#c9ccce'];
 // the long side of a ring and its extent: { c, ax, L, W }
 function ringBox(r) {
   let best = null;
@@ -18,9 +17,6 @@ function ringBox(r) {
   return { c: [c0[0] + ax[0] * sm + n[0] * tm, c0[1] + ax[1] * sm + n[1] * tm], ax, n, L: s1 - s0, W: t1 - t0 };
 }
 const inRing = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-// a parked car, in the cars' common shape and colours (the user: one style for every car)
-const CAR_COLS = () => CAR_PALETTE;
-function parkCar(c, ax, k) { const C = CAR_COLS(); return vehicleShape(c, ax, C[k % C.length]); }
 // the middle lines of a narrow lane drawn as one thin outline (E區's lane round 松濤5館): each long edge paired with the
 // edge facing it, the line half way between
 function bandLines(fp) {

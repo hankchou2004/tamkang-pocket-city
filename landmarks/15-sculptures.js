@@ -57,24 +57,43 @@ function fuyuanEagle() {
 }
 
 // 鳳凰噴水池 (one photo; OSM fountain): a round pool in a white stone rim about 0.5 m high, a ring of clipped hedge round
-// it in the lawn.
+// it in the lawn. The water (photos found online: 淡江時報 尋訪淡江的故事, an aerial photo by 中央社, viewed only): one
+// jet straight up from the middle, about 3.5 m (read against the rim and the hedge), its top opening into a spray that
+// falls back round it. Always on here, as the town is built once.
+const WATER_JET = 'rgba(226,240,246,0.8)', WATER_SPRAY = 'rgba(222,238,244,0.5)';
+function waterJet(p, z0, h, r = .11) {   // a jet of water: a thin column narrowing upward, a small spray at its top
+  return loft(atZ(polygon(p[0], p[1], r, 8), z0), atZ(polygon(p[0], p[1], r * .45, 8), z0 + h), WATER_JET) + ball([p[0], p[1], z0 + h], r * 2.4, WATER_SPRAY, .3);
+}
 function phoenixFountain() {
   const c = [9.85, -7.3], r = 5.25;
-  return obj(polygon(c[0], c[1], r + 2, 16), 1, () => {
+  return obj(polygon(c[0], c[1], r + 2, 16), 4, () => {
     let s = loft(atZ(polygon(c[0], c[1], r + .3, 32), 0), atZ(polygon(c[0], c[1], r + .3, 32), .5), n => tone(n, soft('#e6e3dc')));
-    s += shape(atZ(polygon(c[0], c[1], r, 32), .3), '#7fa3a3', .3) + shape(atZ(polygon(c[0], c[1], r + .3, 32), .5), '#e6e3dc', 0);
+    s += shape(atZ(polygon(c[0], c[1], r, 32), .38), '#86aeb3', .3);                                                              // the water (a full white cap over it hid it)
+    s += loft(atZ(polygon(c[0], c[1], r, 32), .5), atZ(polygon(c[0], c[1], r + .3, 32), .5), '#e6e3dc') + loft(atZ(polygon(c[0], c[1], r, 32), .38), atZ(polygon(c[0], c[1], r, 32), .5), '#d9d6ce');   // the rim's top, a ring; its inner face
     for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2; s += ball([c[0] + Math.cos(a) * (r + 1.3), c[1] + Math.sin(a) * (r + 1.3), .4], .55, soft('#5f8f45'), .2); }
+    s += loft(atZ(polygon(c[0], c[1], .2, 10), .38), atZ(polygon(c[0], c[1], .08, 10), 3.6), WATER_JET);                         // the jet
+    s += loft(atZ(polygon(c[0], c[1], .12, 12), 3.6), atZ(polygon(c[0], c[1], 1.1, 12), 2.5), WATER_SPRAY, true);                  // its spray opening out and falling
+    s += loft(atZ(polygon(c[0], c[1], 1.1, 12), 2.5), atZ(polygon(c[0], c[1], 1.5, 12), .4), WATER_SPRAY, true);
+    s += loft(atZ(polygon(c[0], c[1], 1.7, 16), .39), atZ(polygon(c[0], c[1], .5, 16), .7), WATER_SPRAY);                         // the splash where it lands
     return s;
   });
 }
 
 // 景觀噴泉 / 水舞廣場 (two photos; the OSM ring): a round, flat dancing-water plaza about 16 m across, grey paving in a
-// darker ring with a low rim, dry between shows, steps up to the building beside it.
+// darker ring with a low rim, steps up to the building beside it. Its water (淡江時報 2000-11-08 文錙藝術中心特別報導: an
+// outdoor fountain plaza under the old banyans outside 文錙藝術中心, computer-controlled, fifteen patterns at four times
+// a day; the article's photo, viewed only, shows a row of straight jets about 2 m high): drawn mid-show, as the town is
+// built once: a ring of jets, tall and short by turns, and a taller one in the middle. Their number and layout are 推定.
 function waterDancePlaza() {
   const c = [155, -119.6], r = 8.0;
-  return obj(polygon(c[0], c[1], r + .5, 20), .4, () =>
-    solid(polygon(c[0], c[1], r + .3, 40), 0, .15, '#b9b4ab', '#c7c2b9') + shape(atZ(polygon(c[0], c[1], r - .6, 40), .16), '#a59f95', .3) +
-    shape(atZ(polygon(c[0], c[1], r * .55, 32), .17), '#b5afa5', .2));
+  return obj(polygon(c[0], c[1], r + .5, 20), 3.6, () => {
+    let s = solid(polygon(c[0], c[1], r + .3, 40), 0, .15, '#b9b4ab', '#c7c2b9') + shape(atZ(polygon(c[0], c[1], r - .6, 40), .16), '#a59f95', .3) +
+      shape(atZ(polygon(c[0], c[1], r * .55, 32), .17), '#b5afa5', .2);
+    s += shape(atZ(polygon(c[0], c[1], r * .62, 32), .175), 'rgba(120,150,160,0.25)', 0);                                       // the paving wet under the jets
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; s += waterJet([c[0] + Math.cos(a) * r * .5, c[1] + Math.sin(a) * r * .5], .17, k % 2 ? 1.5 : 2.3); }
+    s += waterJet(c, .17, 3.2, .12);
+    return s;
+  });
 }
 
 // 牧羊橋 (one photo; OSM footbridge): a short concrete footbridge over the ditch by 牧羊草坪, white balustrades on both
@@ -128,7 +147,9 @@ function foodCourtSign() {
   const c = Q(WZ.W + 1.2, WZ.D + .9);                                  // the sign, past the glass box's right end
   const P = (r, f, z = 0) => [c[0] + R[0] * r + n[0] * f, c[1] + R[1] * r + n[1] * f, z];
   const quad = (r0, r1, f0, f1) => ccw([Q(r0, f0), Q(r1, f0), Q(r1, f1), Q(r0, f1)]);
-  return obj(quad(-19, WZ.W + 7, -4, WZ.D + 8), 2.2, () => {
+  // the part's outline (what a tap finds) only round the way down and the planter: over the steps it took taps meant
+  // for 松濤2館 and 文錙 (the steps are still drawn with it)
+  return obj(ccw([P(-1, -5.2), P(7.2, -5.2), P(7.2, 4.2), P(-1, 4.2)].map(p => p.slice(0, 2))), 2.2, () => {
     let s = '';   // the sign block and the boy beside it are left out (the user crossed them out)
     // the way down to the food court in the basement (the user's photo, the spot circled): the open ground right of the glass
     // box goes down, a stairwell between low white walls behind the sign. The map is flat: the flight is dark treads in the ground.

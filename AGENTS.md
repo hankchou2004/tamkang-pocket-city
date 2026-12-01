@@ -37,6 +37,8 @@ python tools/bus_routes.py                     # 重新抓 756、紅27、紅28 �
 - `landmarks/NN-*.js`：手工地標，一區一檔，依檔名順序串接成一支程式。
   - `00-common.js` 放共用色票與零件。
   - 每個地標用 `LANDMARKS.push({ name, ids, build })` 登記。
+  - `18-shops.js`：建築內的店家（`SHOPS`）與室內櫃位；室內物件用 `interior: '建築名'` 登記，平常隱藏。
+  - `20-rooms.js`：建築內的廳室（也登記在 `SHOPS`，可設 `z` 樓層高度、`only` 只打開某一翼、`room` 同棟多間時只顯示那一間）。
 - `work/city.json`：一般建築樣式、視角（`views`）、Field notes（`notes`）。
 - `work/places.json`：校內清單的名稱、類別、圖標與隱藏項目，以及手工物件的位移與旋轉（`moves`，維護者用本機開發頁編輯）。
 - `work/icons.json`：2D 圖標（CNS16282，台灣設計研究院，CC BY 4.0）。

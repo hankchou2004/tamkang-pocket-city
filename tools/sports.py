@@ -64,15 +64,37 @@ function courtNet(r, sport) {
     shape([[...p, z0], [...q, z0], [...q, z1], [...p, z1]], '#3b3d3f', .2);
 }
 
-function sportsGrounds() {
-  const out = [];
+// each track and each court on its own: the user picks and finds them one by one (they were one landmark, 操場與球場, and
+// a tap on any court flew to the track). Courts of one sport side by side (within 6 m) make one place, named by their
+// sport and, when there are several of that sport, by the nearest named building.
+const SPORT_NAME = { tennis: '網球場', basketball: '籃球場', volleyball: '排球場', roller_skating: '溜冰場', '': '球場' };
+function sportItems() {   // every track and court on the campus, in the order the old landmark drew them
   const onCampus = r => typeof CAMPUS === 'undefined' || inPolyK(avg(r), CAMPUS);   // off the campus: left out for now (the user)
-  for (const t of SPORTS.tracks) if (onCampus(t.outer)) out.push(obj(t.outer, .4, () => {
+  return [...SPORTS.tracks.filter(t => onCampus(t.outer)).map(t => ({ track: t, r: t.outer, label: '操場' })),
+    ...SPORTS.pitches.filter(p => onCampus(p.r)).map(p => ({ pitch: p, r: p.r, label: SPORT_NAME[p.sport] || '球場' }))];
+}
+function sportGroups() {
+  const items = sportItems(), box = r => { const xs = r.map(p => p[0]), ys = r.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const gap = (a, b) => Math.max(0, a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]);
+  const groups = [];
+  for (const it of items) { it.box = box(it.r);
+    const g = groups.find(g => g.label === it.label && !it.track && g.items.some(o => gap(o.box, it.box) < 6)); if (g) g.items.push(it); else groups.push({ label: it.label, items: [it] }); }
+  const named = (SCENE.buildings || []).filter(b => b.n && b.obb && !/停車場/.test(b.n));
+  for (const g of groups) { const c = avg(g.items.flatMap(o => o.r));
+    const near = named.reduce((m, b) => { const d = Math.hypot(b.obb.c[0] - c[0], b.obb.c[1] - c[1]); return d < m.d ? { d, n: b.n } : m; }, { d: 160, n: '' }); g.near = near.n; }
+  const count = {}; for (const g of groups) count[g.label] = (count[g.label] || 0) + 1;
+  const used = {};
+  for (const g of groups) { let n = count[g.label] > 1 && g.near ? `${g.label}（${g.near}旁）` : g.label; used[n] = (used[n] || 0) + 1; g.name = used[n] > 1 ? `${n} ${used[n]}` : n; }
+  return groups;
+}
+function sportsGrounds(items = sportItems()) {
+  const out = [];
+  for (const t of items.filter(o => o.track).map(o => o.track)) out.push(obj(t.outer, .4, () => {
     let s = shape(atZ(ccw(t.outer), .16), '#b8553f', .4);                 // red running track
     for (const i of t.inner) s += shape(atZ(ccw(i), .2), '#8fbf6a', .4);   // the grass field
     return s;
   }));
-  for (const p of SPORTS.pitches) if (onCampus(p.r)) out.push(obj(p.r, NET[p.sport] ? 2.6 : 1.2, () => {
+  for (const p of items.filter(o => o.pitch).map(o => o.pitch)) out.push(obj(p.r, NET[p.sport] ? 2.6 : 1.2, () => {
     const [outer, inner] = COURT[p.sport] || COURT[''], r = ccw(p.r), c = avg(r);
     if (p.sport === 'roller_skating') {   // a plain floor, the railing round it
       let s = shape(atZ(r, .17), inner, .35);
@@ -169,12 +191,12 @@ function hoops() {
 }
 
 LANDMARKS.push(
-  { name: '操場與球場', ids: [], build: sportsGrounds },
+  ...sportGroups().map(g => ({ name: g.name, ids: [], build: () => sportsGrounds(g.items) })),
   { name: '五虎碑', ids: [], build: fiveTigers },
   { name: '海豚吉祥物里程碑', ids: [], build: dolphins },
   { name: '司令臺', ids: [STAND], build: grandstand },
-  { name: '操場燈柱與圍網', ids: [], build: floodlights },
-  { name: '籃球架', ids: [], build: hoops },
+  { name: '操場燈柱與圍網', ids: [], build: floodlights, unlisted: true },
+  { name: '籃球架', ids: [], build: hoops, unlisted: true },
 );
 '''
 open('landmarks/07-sports.js', 'w', encoding='utf-8', newline='\n').write(js)

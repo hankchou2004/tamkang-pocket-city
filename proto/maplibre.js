@@ -346,7 +346,6 @@ const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Vp = new THREE.Vecto
    moved on the development page is not followed (its stalls stay where they were built). */
 const AGENTS = [];
 let peds = null, heads = null, cars = null, umbs = null, buses = null;
-function routeLen(p) { let L = 0; for (let i = 0; i < p.length - 1; i++) L += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); return L; }
 function at(p, s) { for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= L || i === p.length - 2) { const t = L ? Math.min(1, s / L) : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])]; } s -= L; } return [p[0][0], p[0][1], 0]; }
 // the track: kinds { routeKind: cost per metre }
 // on the campus or within 30 m of its edge: where the NPCs go (the user: none off the campus for now)
@@ -694,8 +693,9 @@ function buildPlot() {
       // some landmarks draw while they are built (the aircraft): that geometry belongs to their first part
       const pre = Object.fromEntries(Object.entries(GEO).map(([k, G]) => [k, Object.fromEntries(Object.entries(G).map(([a, v]) => [a, v.slice()]))]));
       parts.forEach((o, k) => drawPart(o, lm.name + '#' + k, lm.name, k === 0 ? pre : null));
+      if (lm.interior) parts.forEach((o, k) => { const P = PARTS.get(lm.name + '#' + k); if (P) { P.group.visible = false; P.interior = lm.interior; P.room = lm.room || null; } });   // inside a building: shown when it is opened
       for (const id of lm.ids || []) replaced.add(id); LM_COUNT++;
-      const key = lm.name.replace(/ w\d+$/, '').replace(/ (beds|lanterns)$/, '').replace(/^操場燈柱與圍網|^籃球架/, '操場與球場');
+      const key = lm.name.replace(/ w\d+$/, '').replace(/ (beds|lanterns)$/, '');
       const g = groups.get(key) || { name: key, fps: [], h: 0, unlisted: !!lm.unlisted }; groups.set(key, g);   // unlisted: drawn and movable, not in the list   // name: to find its view (viewFor)
       for (const p of parts) if (p.fp && p.fp.length > 2) { g.fps.push(p.fp); g.h = Math.max(g.h, p.h || p.z1 || 0); }
     } catch (e) { console.warn('landmark', lm.name, e); }
@@ -980,7 +980,7 @@ const catOf = name => EDITS.categories.find(c => c.name === name) || EDITS.categ
 function placeOf(it) {
   const e = EDITS.items[it.id] || {}, icon = e.icon && ICONS[e.icon] ? e.icon : iconFor(it);
   const auto = it.group === 'road' ? '道路與步道' : CAT_OF_ICON[icon] || '教學與研究';
-  return { name: e.name || it.name, icon, cat: catOf(e.cat || auto).name, hidden: !!e.hidden, at: Array.isArray(e.at) ? e.at : null };   // at: its icon moved by hand (plot metres)
+  return { name: e.name || it.name, icon, cat: catOf(e.cat || auto).name, hidden: !!e.hidden, outside: !!e.outside, at: Array.isArray(e.at) ? e.at : null };   // outside: it opens onto the outside (its icon always shows)   // at: its icon moved by hand (plot metres)
 }
 const ICONS = (typeof POI_ICONS !== 'undefined' && POI_ICONS.icons) || {};
 function iconSvg(id) {
@@ -1033,11 +1033,15 @@ function rebuildBillboards() {
       if (!inPoly(at, big)) at = big.reduce((s, p) => [s[0] + p[0] / big.length, s[1] + p[1] / big.length], [0, 0]);
       area = it.fps.reduce((s, fp) => s + areaOf(fp), 0); building = it;
     } else {
-      at = it.at; const b = buildingAt(at[0], at[1]);
+      at = it.at; let b = buildingAt(at[0], at[1]);
+      // a room set in a building by hand (landmarks/18-shops.js, 20-rooms.js) whose map point falls outside the drawn outline
+      const sh = typeof SHOPS !== 'undefined' && SHOPS.find(q => (q.name === it.name || Math.hypot(q.at[0] - at[0], q.at[1] - at[1]) < 2) && Math.hypot(q.at[0] - at[0], q.at[1] - at[1]) < 15);
+      if (sh && (!b || b.name !== sh.building)) { const hb = PICKS.find(P => P.name === sh.building); if (hb && !hiddenPick(hb)) b = hb; }   // (a building left out of the list cannot be picked: the place stands alone)
       area = b ? b.fps.reduce((s, fp) => s + areaOf(fp), 0) / 4 : 0; building = b;
     }
     const pl = placeOf(it); if (pl.at) at = pl.at;
-    return { it, at, z: 0, rank: order[it.cat] * 1e7 - area, building, icon: pl.icon, name: pl.name, colour: catOf(pl.cat).colour };
+    const outside = pl.outside || (!it.fps && typeof SHOPS !== 'undefined' && SHOPS.some(q => q.outside && Math.hypot(q.at[0] - it.at[0], q.at[1] - it.at[1]) < 4));
+    return { it, at, z: 0, rank: order[it.cat] * 1e7 - area, building, outside, icon: pl.icon, name: pl.name, colour: catOf(pl.cat).colour };
   }).sort((a, b) => a.rank - b.rank).filter(b => {   // the same name within 30 m: one icon
     if (seen.some(s => s.name === b.name && Math.hypot(s.at[0] - b.at[0], s.at[1] - b.at[1]) < 30)) return false;
     seen.push({ name: b.name, at: b.at }); return true;
@@ -1120,7 +1124,7 @@ function placeBillboards() {
   if (!on || !BBS.length) return;
   const [W, H] = viewSize(), boxes = [], M = camera.projectionMatrix, R = 15;
   // the icons stand still on the ground: placed again only when the view moved, an icon opened or the list changed
-  const key = M.elements.join() + '|' + W + 'x' + H + '|' + BBS.length + '|' + (bbOpen ? bbOpen.it.id : '');
+  const key = M.elements.join() + '|' + W + 'x' + H + '|' + BBS.length + '|' + (bbOpen ? bbOpen.it.id : '') + '|' + curHall;
   if (key === placeBillboards.last) return; placeBillboards.last = key;
   const night = U.uNight.value > .45; if (bbLayer._night !== night) { bbLayer._night = night; bbLayer.classList.toggle('night', night); }
   // the open one first, so it always shows; then by rank
@@ -1131,6 +1135,7 @@ function placeBillboards() {
       x = (v.x / v.w + 1) / 2 * W; y = (1 - v.y / v.w) / 2 * H;
       show = x > -R && x < W + R && y > -R && y < H + R;
     }
+    if (PLACES_INSIDE_ON_PICK && show && b !== bbOpen && b.building && !b.it.fps && !b.outside && b.building.name !== curHall) show = false;   // a place inside a building: only with it picked (one opening outside always shows); off for now (the user): every place shows
     if (show) {
       const box = [x - R, y - R, x + R, y + R];
       show = b === bbOpen || !boxes.some(q => q[0] < box[2] && box[0] < q[2] && q[1] < box[3] && box[1] < q[3]);
@@ -1447,7 +1452,6 @@ let npcDrawnClick = 0;
 {
   const cv = map.getCanvasContainer(); let drag = null;
   const ground = e => { const r = map.getCanvas().getBoundingClientRect(); return groundAt(e.clientX - r.left, e.clientY - r.top); };
-  const pxDist = (p, e) => { const r = map.getCanvas().getBoundingClientRect(), q = map.project(toLngLat([p.x, p.y])); return Math.hypot(q.x - (e.clientX - r.left), q.y - (e.clientY - r.top)); };
   // what is under the pointer: the nearest corner within reach (18 px, or its dot's size when zoomed in), else the nearest
   // leg within 12 px of its line anywhere along it (a short leg too); a corner wins over a leg it touches
   // what is under the pointer, all on the ground in plot metres, as three.js draws the dots and lines (MapLibre's own
@@ -1470,7 +1474,6 @@ let npcDrawnClick = 0;
       const t = Math.max(0, Math.min(1, ((g[0] - A.x) * dx + (g[1] - A.y) * dy) / L2)), d = Math.hypot(g[0] - A.x - dx * t, g[1] - A.y - dy * t); if (d < ld) { ld = d; li = k; } }
     return li >= 0 ? { leg: li } : null;
   };
-  window.__npcHit = (x, y) => { const r = map.getCanvas().getBoundingClientRect(); return hitAt({ clientX: r.left + x, clientY: r.top + y }); };   // for the tests
   cv.addEventListener('pointerdown', e => {
     if (!npcMode || !npcPoint || !npcPendPts.length || !npcSel || e.button !== 0) return;
     const h = hitAt(e); if (!h) return;
@@ -1502,27 +1505,50 @@ let npcMark = null;
 const ray = new THREE.Raycaster(), HIT = new THREE.Vector3();
 // the building or landmark under a spot: when several hold it, the smallest (a statue in front of a hall: 旅者 stands
 // inside 松濤2館's outline, and a tap on her flew to the hall)
-const buildingAt = (x, y) => { let best = null, ba = Infinity;
-  for (let i = PICKS.length - 1; i >= 0; i--) { const P = PICKS[i], fp = P.fps.find(q => inPoly([x, y], q)); if (!fp) continue;
+// left out of the campus list (hidden on the development page): no icon, and a tap on it does nothing (the user)
+const hiddenPick = P => CATALOG.some(c => c.fps && c.name === P.name && placeOf(c).hidden);
+const buildingAt = (x, y, z = 0) => { let best = null, ba = Infinity;   // z: how high the tap met it (a flat place cannot be hit high up)
+  for (let i = PICKS.length - 1; i >= 0; i--) { const P = PICKS[i], fp = P.fps.find(q => inPoly([x, y], q)); if (!fp || hiddenPick(P) || z > (P.h || 0) + 1.5) continue;
+    if (openHall && P.name === openHall) continue;   // opened: its walls hidden, nothing to tap
     const a = areaOf(fp); if (a < ba) { ba = a; best = P; } }
   return best; };
+// a tap on a landmark left out of the list that has a listed place of its own inside it (松濤2館 · 文錙藝術中心 is hidden;
+// 松濤2館 and 文錙藝術中心 are listed as places): the listed place nearest the tap stands in for it
+function standIn(x, y, z = 0) {
+  const H = PICKS.filter(P => hiddenPick(P) && P.fps.some(fp => inPoly([x, y], fp)) && z <= (P.h || 0) + 1.5); if (!H.length) return null;
+  // the part tapped (its smallest outline holding the spot); a listed place whose icon stands in that part comes first,
+  // else the nearest one round about
+  const fps = H.flatMap(P => P.fps.filter(fp => inPoly([x, y], fp))), part = fps.reduce((m, fp) => !m || areaOf(fp) < areaOf(m) ? fp : m, null);
+  // a listed area holding the spot comes first (水舞廣場 under the hidden 景觀噴泉): the smallest one
+  let area = null, aa = Infinity;
+  for (const it of CATALOG) { if (!it.fps || it.group === 'road' || placeOf(it).hidden) continue; const fp = it.fps.find(q => inPoly([x, y], q)); if (fp && areaOf(fp) < aa) { aa = areaOf(fp); area = it; } }
+  if (area) return { name: placeOf(area).name, fps: area.fps, h: area.h || 0, item: area };
+  let best = null, bd = Infinity;
+  for (const it of CATALOG) { if (it.fps || it.group === 'road') continue; const pl = placeOf(it); if (pl.hidden) continue;
+    const at = pl.at || it.at; if (!at || !(H.some(P => P.fps.some(fp => inPoly(at, fp))) || Math.hypot(at[0] - x, at[1] - y) < 25)) continue;
+    const d = Math.hypot(at[0] - x, at[1] - y) - (part && inPoly(at, part) ? 1000 : 0); if (d < bd) { bd = d; best = { name: pl.name, at, h: Math.min(12, H[0].h || 4), item: it }; } }
+  return best;
+}
+// a pick on the campus: its middle (of all its outlines) inside the campus; buildings beyond are only the town around it
+const pickOnCampus = g => { const pts = g.fps ? g.fps.flat() : [g.at]; return inPoly(pts.reduce((s2, p) => [s2[0] + p[0] / pts.length, s2[1] + p[1] / pts.length], [0, 0]), CAMPUS); };
 function pickAt(px, py) {
   const r = map.getCanvas().getBoundingClientRect(), nx = (px / r.width) * 2 - 1, ny = -(py / r.height) * 2 + 1;
   // un-project through the map's matrix: the ray in plot metres
   const a = new THREE.Vector3(nx, ny, -1).applyMatrix4(camera.projectionMatrixInverse), b = new THREE.Vector3(nx, ny, 1).applyMatrix4(camera.projectionMatrixInverse);
   ray.set(a, b.sub(a).normalize());
   const o = ray.ray.origin, d = ray.ray.direction, t = d.z ? -o.z / d.z : -1;   // flat landmarks (the track, the plazas): where the tap meets the ground
-  const hits = ray.intersectObjects(SOLIDS, false).slice(0, 8);
+  const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+  const hits = ray.intersectObjects(SOLIDS, false).filter(h => shown(h.object)).slice(0, 8);
   // a small thing (a statue, a booth) where the tap meets the ground, close to the first thing the ray hits: that one, not
   // the hall just behind it (旅者 stands against 松濤2館's glass front)
   if (t > 0 && hits.length) { const gx = o.x + d.x * t, gy = o.y + d.y * t, small = buildingAt(gx, gy), fp = small && small.fps.find(q => inPoly([gx, gy], q));
     if (fp && areaOf(fp) < 80 && hits[0].point.distanceTo(new THREE.Vector3(gx, gy, 0)) < Math.max(6, (small.h || 0) * 2)) { pickAt.at = [gx, gy]; return small; } }
   for (const h of hits) {
     HIT.copy(h.point).addScaledVector(ray.ray.direction, .6);   // a little way in, so a hit on a wall falls inside the outline
-    const g = buildingAt(HIT.x, HIT.y); if (g) { pickAt.at = [HIT.x, HIT.y]; return g; }
+    const g = buildingAt(HIT.x, HIT.y, h.point.z) || standIn(HIT.x, HIT.y, h.point.z); if (g) { pickAt.at = [HIT.x, HIT.y]; return g; }
   }
   pickAt.at = t > 0 ? [o.x + d.x * t, o.y + d.y * t] : null;   // where it was hit: which part of a landmark of many parts
-  return t > 0 ? buildingAt(o.x + d.x * t, o.y + d.y * t) : null;
+  return t > 0 ? buildingAt(o.x + d.x * t, o.y + d.y * t) || standIn(o.x + d.x * t, o.y + d.y * t) : null;
 }
 // a direction in plot coordinates as a compass bearing for the map (plot -> east/north, then clockwise from north)
 const plotBearing = (dx, dy) => Math.atan2(dx * Math.cos(ROT) - dy * Math.sin(ROT), dx * Math.sin(ROT) + dy * Math.cos(ROT)) * 180 / Math.PI;
@@ -1547,6 +1573,84 @@ function roadSide(x, y) {
 }
 // what a fly-to frames of a building or group: its biggest part and the parts close to it, linked within 40 m (the six
 // 宮燈教室 wings together; of 操場與球場, spread over the campus, the track and what stands by it)
+/* ---------------- shops inside buildings (landmarks/18-shops.js): a card lists them; a shop opens its building ---------------- */
+const SHOP_LIST = typeof SHOPS !== 'undefined' ? SHOPS : [];
+let openHall = null;
+function openInterior(hall, shop = null) {   // hall: a building's name, its walls hidden and its floor shown; null closes it
+  // shop.only: hide just that part of it (one wing of 宮燈教室); an interior with a room id shows only for that room
+  openHall = hall; const only = shop && shop.only, room = shop && shop.id;
+  for (const [, P] of PARTS) { if (P.interior) P.group.visible = P.interior === hall && (!P.room || P.room === room); else { const base = P.name.replace(/ w\d+$/, ''); if (SHOP_LIST.some(s => s.building === base)) P.group.visible = base !== hall || (!!only && P.name !== only); } }
+  shadowsDirty = true;
+}
+/* ---------------- the building in view: its name on the title card, its places' icons in 2D ----------------
+   A building or landmark picked (3D: flown to; 2D: its icon or outline tapped) becomes the current one: the title card
+   shows its name over the time and weather, and a short list of the places inside it (the shops and places whose spot
+   lies inside its outline); in 2D those places' icons show only while it is the current one. A tap on empty ground or
+   the card's 返回 goes back to the campus. */
+let curHall = null;
+const PLACES_INSIDE_ON_PICK = false;   // true: in 2D a place inside a building shows its icon only once that building is picked
+const isPlaceIn = (b, hall) => !b.it.fps && b.building && b.building.name === hall;   // an icon of a place inside that building
+let hallPick = null, curPlace = null;   // the building or landmark picked (to come back to), the place inside it picked
+function setHall(name, pick = null) {
+  if ((name || null) !== curHall) curPlace = null;
+  hallPick = name ? pick || (name === curHall ? hallPick : null) : null;
+  if ((name || null) !== curHall && openHall) openInterior(null);   // another building, or none: the opened one closes
+  curHall = name || null;
+  const bar = document.querySelector('.bar'), title = bar && bar.querySelector('b'), list = $('hallplaces'), back = $('hallback');
+  if (!title) return;
+  // the name as set in the campus list (the development page): a landmark or building renamed there shows that name
+  const own = curHall && CATALOG.find(c => c.fps && c.name === curHall);
+  title.textContent = curHall ? (own ? placeOf(own).name : curHall) : '淡江大學';
+  // the places inside: a button each (2D: its icon opens with its full name; 3D: the view goes over it)
+  const seen = new Set(); let places = curHall ? BBS.filter(b => isPlaceIn(b, curHall) && !seen.has(b.name) && seen.add(b.name)) : [];
+  if (curHall && !places.length) { const self = BBS.find(b => !b.it.fps && b.name === curHall), sh = self && shopOf(self); if (sh && !sh.outside) places = [self]; }   // a place on its own with a room drawn inside: its own button opens it
+  list.innerHTML = ''; for (const b of places) { const el = document.createElement('button'); el.type = 'button'; el.textContent = b.name; el.onclick = e => { e.stopPropagation(); goPlace(b, el); }; list.appendChild(el); }
+  list.hidden = !places.length; back.hidden = !curHall;
+  placeBillboards.last = null;   // the icons: placed again
+}
+// a place with a counter drawn inside (landmarks/18-shops.js, matched by name or by its spot): opening it hides the
+// building's walls and shows that floor
+const shopOf = b => { const at = b.it.at || b.at, near = s => at ? Math.hypot(s.at[0] - at[0], s.at[1] - at[1]) : Infinity;   // by name close by (there are many 全家), or by its spot
+  return SHOP_LIST.find(s => (s.name.replace(/\s/g, '') === String(b.name).replace(/\s/g, '') && near(s) < 15) || near(s) < 4); };
+function goPlace(b, el) {
+  $('hallplaces').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); curPlace = b;
+  const shop = shopOf(b); openInterior(shop && !shop.outside ? shop.building : null, shop);   // a shopfront outside: nothing to open
+  // its own view, set on the development page like a building's (work/places.json views, by its name in the map data)
+  const key = b.it.name, cv = EDITS.views && EDITS.views[key];
+  if (window.parent !== window) window.parent.postMessage({ type: 'tku-dev-flew', name: key, own: !!cv }, '*');
+  if (cv) { if (bbOpen !== b) openIcon(b); map.flyTo({ center: toLngLat(cv.c), zoom: cv.z, bearing: cv.b, pitch: cv.p, padding: NO_PAD, duration: 1100 }); return; }
+  if (shop) {   // the counter: close, from the corridor side, tilted (in 2D too: the floor seen from above)
+    if (bbOpen !== b) openIcon(b);
+    const d = shop.look || (shop.face ? [-shop.face[0], -shop.face[1]] : roadSide(shop.at[0], shop.at[1]));   // from its front, looking in (or the way set for it)
+    // a room up in the building: the map centres on the ground, so the centre moves past it along the view by its height
+    // times the tilt's tangent, which puts the room itself in the middle of the screen
+    const pitch = mode === '2d' ? 0 : shop.pitch || (shop.outside ? 62 : 55), base = shop.front || shop.at, dl = d ? Math.hypot(d[0], d[1]) || 1 : 1;
+    const lift = shop.z && d ? shop.z * Math.tan(pitch * Math.PI / 180) : 0, ctr = d ? [base[0] + d[0] / dl * lift, base[1] + d[1] / dl * lift] : base;
+    map.flyTo({ center: toLngLat(ctr), zoom: shop.zoom || (shop.outside ? 20.3 : shop.z ? 20.3 : 20.6), pitch,   // outside: from high enough to see over what stands before it (文學館)
+      bearing: mode === '2d' ? map.getBearing() : d ? plotBearing(d[0], d[1]) : map.getBearing(), padding: NO_PAD, duration: 1000 });
+    return;
+  }
+  if (mode === '2d') { if (bbOpen !== b) openIcon(b); map.flyTo({ center: toLngLat(b.at), zoom: Math.max(map.getZoom(), FLY_ZOOM), bearing: map.getBearing(), pitch: 0, padding: NO_PAD, duration: 900 }); return; }
+  map.flyTo({ center: toLngLat(b.at), zoom: 18.6, pitch: 45, duration: 900 });   // nothing drawn inside: the building around it, not its wall up close
+}
+// back, by steps (the user): from a place inside a building, back to the building (its room closed, the view on the
+// building again); from a building, back to the campus (the view stays where it is). A tap on empty ground does the same.
+function goBack() {
+  if (curPlace) {
+    curPlace = null; openInterior(null); openIcon(null);
+    $('hallplaces').querySelectorAll('button').forEach(x => x.classList.remove('on'));
+    if (hallPick) { const g = hallPick; if (mode === '2d') { const b = BBS.find(q => q.building === g && q.it.fps) || BBS.find(q => q.it.fps && q.it.name === g.name);
+      if (b) { focusIcon(b); map.flyTo({ center: toLngLat(b.at), zoom: FLY_ZOOM, bearing: map.getBearing(), pitch: 0, padding: NO_PAD, duration: 900 }); } } else flyTo(g); }
+    return;
+  }
+  const was = curHall; openIcon(null); setHall(null);
+  if (was) { const v = freeView || HOME;   // back on the campus: where the user had moved the map before picking (the user); the whole campus if never moved
+    map.flyTo({ ...v, ...(mode === '2d' ? { pitch: 0 } : v.mode === '2d' ? { pitch: HOME.pitch } : {}), padding: NO_PAD, duration: 1000 }); }
+}
+// the view the user last left the map at with nothing picked: where 'back' returns to
+let freeView = null;
+map.on('moveend', () => { if (!curHall) freeView = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), mode }; });
+{ const back = $('hallback'); if (back) back.onclick = e => { e.stopPropagation(); goBack(); }; }
 function framedParts(g, seed = null, link = 40) {   // seed: start from that part (the one tapped), linking parts closer than `link` m
   if (!g.fps || g.fps.length < 2) return g.fps || null;
   const box = fp => { const xs = fp.map(p => p[0]), ys = fp.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
@@ -1565,6 +1669,7 @@ const FLY_ZOOM = 18.2, FLY_ZOOM_MIN = 16.9, FLY_ZOOM_MAX = 19.6;
 // a view set on the development page (work/places.json views, by name): { c: [x, y], z, b, p }, the camera as it was
 const viewKey = g => String(g.name || '').replace(/ w\d+$/, '').trim();
 function flyTo(g) {
+  setHall(viewKey(g).replace(/・\d+$/, ''), g);   // the title card: this building
   const key = viewKey(g), cv = key && EDITS.views && EDITS.views[key];
   if (window.parent !== window) window.parent.postMessage({ type: 'tku-dev-flew', name: key, own: !!cv }, '*');
   if (cv) return map.flyTo({ center: toLngLat(cv.c), zoom: cv.z, bearing: cv.b, pitch: cv.p, offset: [0, 0], duration: 1100 });
@@ -1769,12 +1874,13 @@ map.on('click', e => {
     else if (npcSel) window.parent.postMessage({ type: 'tku-dev-npc-addstop', id: npcSel.id, at: [+g[0].toFixed(1), +g[1].toFixed(1)] }, '*');
     return;
   }
-  if (moveMode) { const g = groundAt(e.point.x, e.point.y); if (!partAt(e.point.x, e.point.y) && !(g && treeAt(g))) selectPart(null); return; } if (pickMe) return pickedMe(e.lngLat); const g = pickAt(e.point.x, e.point.y); if (g) goTo(g); else if (mode === '2d') openIcon(null); });
+  if (moveMode) { const g = groundAt(e.point.x, e.point.y); if (!partAt(e.point.x, e.point.y) && !(g && treeAt(g))) selectPart(null); return; } if (pickMe) return pickedMe(e.lngLat); const g = pickAt(e.point.x, e.point.y); if (g && pickOnCampus(g)) goTo(g); else goBack(); });   // off the campus: nothing to fly to (the user)
 // fly to an entry of the campus list: a landmark or building fills the view; a place inside a building flies to that
 // building; anything else (a statue, a fountain) to its spot. No name tag: the billboard over it already names it.
 // 2D: straight over an icon, north kept where it is (no turn, no tilt), and its name shows
 function focusIcon(b) {
   if (bbOpen !== b) openIcon(b);
+  setHall(b.building ? viewKey(b.building) : b.name, b.building || null);   // a place on its own: its own name on the card
   map.flyTo({ center: toLngLat(b.at), zoom: Math.max(map.getZoom(), FLY_ZOOM), bearing: map.getBearing(), pitch: 0, padding: NO_PAD, duration: 900 });
 }
 function flyToEntry(it) {
@@ -1792,7 +1898,7 @@ function goTo(g) {
     // a landmark of many parts spread out (操場與球場: the track, and courts all over the campus): the part tapped and those
     // right beside it (a row of courts), from its own side, not the landmark's own view of its biggest part
     const at = pickAt.at;
-    if (g.fps && g.fps.length > 1 && at) {
+    if (g.fps && g.fps.length > 1 && at && framedParts(g).length < g.fps.length) {   // only when its parts lie apart (one building of two wings flies as one)
       const d = fp => inPoly(at, fp) ? 0 : Math.min(...fp.map(p => Math.hypot(p[0] - at[0], p[1] - at[1])));
       const seed = g.fps.reduce((m, fp) => d(fp) < d(m) ? fp : m);
       // the landmark's own view (set on the development page, or in work/city.json) looks at one part: only that part and
@@ -1804,8 +1910,9 @@ function goTo(g) {
     }
     return flyTo(g);
   }
-  const b = BBS.find(q => q.building && (q.building === g || (g.name && q.building.name === g.name)));
-  return b ? focusIcon(b) : openIcon(null);
+  const b = g.item ? BBS.find(q => q.it === g.item) : BBS.find(q => q.building && (q.building === g || (g.name && q.building.name === g.name)));
+  if (b) return focusIcon(b);
+  goBack();   // a building with no icon of its own (off campus): as a tap on empty ground
 }
 
 /* ---------------- the views (2D, 3D), the compass, where you are ----------------
