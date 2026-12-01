@@ -87,6 +87,42 @@ function vaultStrip(P, s0, s1, t, r, z, col) {
   for (const s of [s0, s1]) out += shape(Array.from({ length: N + 1 }, (_, i) => pt(s, Math.PI * i / N)), mix(col, '#51465a', .12), .3);
   return out;
 }
+// 工學大樓's main entrance (two Street View images, viewed only): on the projecting bay facing the carport road (OSM edge
+// 226.4,-111.0 -> 224.0,-101.5), a wide flight of about eight steps between white balustrades up to the entrance, under a
+// white portico whose roof is a terrace with a white balustrade, the name "Main Engineering Building" on its front.
+// The heights and depths are read by eye (推定).
+function engEntrance() {
+  const A = [226.4, -111.0], B = [224.0, -101.5], L = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], n = [-.968, -.252];
+  const m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], P = (a, t, z = 0) => [m[0] + u[0] * a + n[0] * t, m[1] + u[1] * a + n[1] * t, z];
+  const box = (a0, a1, t0, t1) => ccw([P(a0, t0), P(a1, t0), P(a1, t1), P(a0, t1)].map(p => p.slice(0, 2)));
+  const WHITE = '#f1efe8', TOP = '#e2dfd6', STEP = '#c9c5bc', H = 1.3, hw = 4.2, land = 2.2, run = 2.8, PZ = 4.4;
+  let s = solid(box(-hw, hw, 0, land), 0, H, '#d9d6ce', TOP);                                                   // the landing before the doors
+  for (let k = 0; k < 8; k++) s += solid(box(-hw + .6, hw - .6, land + k * run / 8, land + (k + 1) * run / 8), 0, H - k * H / 8, STEP, '#d3cfc6');   // the steps
+  for (const a of [-hw, hw]) { s += solid(box(a - .25, a + .25, 0, land + run), 0, .5, '#d9d6ce', TOP);         // the cheek walls, their balustrades
+    s += stick(P(a, land, H + .9), P(a, land + run, .9), .07, WHITE) + stick(P(a, land + run, .5), P(a, land + run, 1.2), .1, WHITE);
+    for (let k = 0; k <= 4; k++) { const t = land + run * k / 4; s += stick(P(a, t, Math.max(.5, H - H * k / 4)), P(a, t, Math.max(.5, H - H * k / 4) + .9), .05, WHITE); } }
+  for (const a of [-hw + .4, hw - .4]) s += solid(box(a - .3, a + .3, land - .6, land), H, PZ, WHITE, TOP);       // the portico's piers
+  s += solid(box(-hw, hw, 0, land), PZ, PZ + .45, WHITE, TOP);                                                    // its roof, a terrace
+  s += rail(P(-hw, land), P(hw, land), PZ + .45, PZ + 1.4, WHITE) + rail(P(-hw, 0), P(-hw, land), PZ + .45, PZ + 1.4, WHITE) + rail(P(hw, 0), P(hw, land), PZ + .45, PZ + 1.4, WHITE);
+  s += shape([P(-2.4, land + .01, PZ + .08), P(2.4, land + .01, PZ + .08), P(2.4, land + .01, PZ + .36), P(-2.4, land + .01, PZ + .36)], '#5a5f63', .1);   // the name
+  return s;
+}
+TREE_CLEAR.push([219.5, -107.4, 5]);   // the way up to it kept clear
+// its second entrance, in the recess on the same side (a Street View image from the road, viewed only): a wide flight
+// of steps between white balustrades up to a landing before the entrance in the recessed wall. Heights read by eye (推定).
+function engRecessEntrance() {
+  const m = [223.47, -55.63], n = [-.968, -.252], u = [-n[1], n[0]], P = (a, t, z = 0) => [m[0] + u[0] * a + n[0] * t, m[1] + u[1] * a + n[1] * t, z];
+  const box = (a0, a1, t0, t1) => ccw([P(a0, t0), P(a1, t0), P(a1, t1), P(a0, t1)].map(p => p.slice(0, 2)));
+  const WHITE = '#f1efe8', TOP = '#e2dfd6', H = 1.2, hw = 3.6, land = 1.8, run = 2.6;
+  let s = solid(box(-hw, hw, 0, land), 0, H, '#d9d6ce', TOP);
+  for (let k = 0; k < 7; k++) s += solid(box(-hw + .4, hw - .4, land + k * run / 7, land + (k + 1) * run / 7), 0, H - k * H / 7, '#9fb39d', '#aec2ac');   // the steps (green-grey in the photo)
+  for (const a of [-hw, hw]) { s += solid(box(a - .2, a + .2, 0, land + run), 0, .45, '#d9d6ce', TOP);
+    s += stick(P(a, 0, H + .9), P(a, land, H + .9), .06, WHITE) + stick(P(a, land, H + .9), P(a, land + run, .9), .06, WHITE);
+    for (let k = 0; k <= 5; k++) { const t = (land + run) * k / 5, z = t < land ? H : Math.max(.45, H - H * (t - land) / run); s += stick(P(a, t, Math.max(.45, z)), P(a, t, z + .9), .045, WHITE); } }
+  s += solid(box(-2.3, 2.3, 0, 1.2), H + 3, H + 3.15, '#e4e2dc', '#d6d4cd');   // a small canopy
+  return s;
+}
+TREE_CLEAR.push([219.5, -54.5, 5]);
 // 工學大樓: eight storeys of white tile and window bands; a green roof with two long vaults, solar panels, plant at the east end
 const ENG_ROOF = '#94bd9a', ENG_VAULT = '#d6c08a';
 function engMain() {
@@ -98,6 +134,7 @@ function engMain() {
     s += solarArray(P(-8, 13), ax, 8, 5, h);
     s += roofBox(P(30, -14), ax, 6, 3, h) + roofBox(P(39, -14), ax, 6, 3, h) + roofTanks(P(36, 5), ax, 3, h, .9, 1.8);
     s += solid(frame(P(-44, 12), ax, 6, 5).ring, h, h + 3, '#f1f0ec', '#e2e0da');   // stair and lift head house
+    s += engEntrance() + engRecessEntrance();
     return s;
   });
 }

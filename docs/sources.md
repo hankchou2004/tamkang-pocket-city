@@ -171,3 +171,5 @@
 - 美食廣場（松濤館地下樓）：https://tkutimes.az.tku.edu.tw/fpdf/59546.pdf （2025 整修後照片）、https://tkutimes.az.tku.edu.tw/fpdf/25622.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/14665.pdf （入口招牌，2014）、https://tkutimes.az.tku.edu.tw/fdoc/7879.doc 、https://tkutimes.az.tku.edu.tw/fdoc/7863.doc （1999 改建、入口）
 - 鳳凰噴水池的水柱：淡江時報「尋訪淡江的故事」照片、中央社空拍（Google 圖片搜尋，只看不存）。
 - 水舞廣場（景觀噴泉）的噴水：https://tkutimes.tku.edu.tw/dtl.aspx?no=6187 （2000-11-08 文錙藝術中心特別報導，電腦控制、十五種花式噴水；照片只看不存）
+- 商管大樓入口門廊（w513476756、w513476757）：Google 街景 2013（只看不存）。
+- 工學大樓正門與凹處入口：Google 街景（只看不存）。

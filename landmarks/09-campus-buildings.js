@@ -5,7 +5,7 @@
      white balustrades, a dark painted bracket frieze under deep flat eaves, a grey stone base. Which face carries the
      entrance is not certain from the photos: the central block is drawn across the whole depth (illustrative).
    商管大樓 (w292253711 11 levels, w461340669 7 levels): a white slab with regular windows, a rounded stair tower of dark
-     glass at one end, a plant room on the roof.
+     glass at one end, a plant room on the roof; two entrance porches on the road side (bizPorch, Street View 2013).
    傳播館 (w964231580 5 levels, w235418089 4 levels): white frame and pilasters, tan granite-textured panels between,
      a deep white eave with a row of bracket teeth.
    學生活動中心 (w235418142, 2 levels): white, large white breeze-block lattice panels between the windows, a dark bracket
@@ -57,6 +57,42 @@ function bizTall() {
   });
 }
 const bizLow = plainHall(BIZ_LOW, 7, 3.4, { facade: 'office', wall: '#eceae4', top: CB_TOP, bay: 2.2, glass: DARKGLASS, frame: '#e2e0da' });
+
+// 商管大樓's two entrance porches on the road side (OSM w513476757 west, w513476756 east, building=shelter; two 2013
+// Street View images found online, viewed only): the entrance is raised about 1.5 m above the road, reached by wide
+// steps between white balustrades from a landing along the wall; over it a white canopy on two square columns, a
+// scalloped white eave below it and a terrace with a white balustrade on top, the school's English name in dark letters
+// on its front. The heights, the canopy's length and the steps' layout are read by eye (推定); both porches drawn alike.
+const BIZ_PORCHES = ['w513476757', 'w513476756'];
+function bizPorch(id) {
+  return () => {
+    const b = findBuilding(id), tall = findBuilding(BIZ_TALL); if (!b) return null;
+    const { c, ax, L, W } = b.obb, wall = tall ? tall.obb.c : c;
+    let n = [-ax[1], ax[0]]; if ((wall[0] - c[0]) * n[0] + (wall[1] - c[1]) * n[1] > 0) n = [-n[0], -n[1]];   // n: out, toward the road
+    const P = (a, t, z = 0) => [c[0] + ax[0] * a + n[0] * t, c[1] + ax[1] * a + n[1] * t, z];
+    const box = (a0, a1, t0, t1) => ccw([P(a0, t0), P(a1, t0), P(a1, t1), P(a0, t1)].map(p => p.slice(0, 2)));
+    const WHITE = '#f1efe8', TOP = '#e2dfd6', STEP = '#b9b5ac', H = 1.5, back = -W / 2, land = back + 1.4, front = W / 2;
+    const cl = Math.min(L - 2, 9), ct = front - .2;   // the canopy: its length, its front line
+    return obj(ccw(b.ring), 7, () => {
+      let s = solid(box(-L / 2, L / 2, back, land), 0, H, '#d9d6ce', TOP);                                           // the landing
+      const steps = 9, run = (front - land) / steps;
+      for (let k = 0; k < steps; k++) s += solid(box(-L / 2 + 1.2, L / 2 - 1.2, land + k * run, land + (k + 1) * run), 0, H - k * H / steps, STEP, '#c9c5bc');   // the steps
+      for (const a of [-L / 2 + 1, L / 2 - 1]) {                                                                         // the stepped side walls, their balustrades
+        s += solid(box(a - .2, a + .2, back, front), 0, .5, '#d9d6ce', TOP) + solid(box(a - .2, a + .2, back, land), .5, H, '#d9d6ce', TOP);
+        s += stick(P(a, land, H + .9), P(a, front, .9), .06, WHITE) + stick(P(a, land, H), P(a, land, H + .9), .09, WHITE) + stick(P(a, front, .5), P(a, front, 1.2), .09, WHITE);
+        for (let k = 1; k < 4; k++) { const t = land + (front - land) * k / 4, z = H - H * k / 4; s += stick(P(a, t, Math.max(.5, z)), P(a, t, z + .9), .04, WHITE); }
+      }
+      s += rail(P(-L / 2 + 1, land), P(-cl / 2, land), H, H + .9, WHITE) + rail(P(cl / 2, land), P(L / 2 - 1, land), H, H + .9, WHITE);   // along the landing's edge, either side of the steps' top
+      for (const a of [-cl / 2 + .3, cl / 2 - .3]) s += solid(box(a - .3, a + .3, ct - .6, ct), 0, 5.2, WHITE, TOP);  // the two square columns
+      s += solid(box(-cl / 2, cl / 2, back, ct), 5.2, 5.6, WHITE, TOP);                                                // the canopy
+      s += solid(box(-cl / 2, cl / 2, ct - .05, ct + .1), 4.7, 5.2, WHITE, TOP);                                       // its eave band
+      for (let a = -cl / 2 + .35; a < cl / 2 - .2; a += .7) s += shape([P(a - .3, ct + .1, 4.7), P(a + .3, ct + .1, 4.7), P(a, ct + .1, 4.45)], WHITE, .2);   // the scallops under it
+      s += shape([P(-cl * .3, ct + .11, 4.82), P(cl * .3, ct + .11, 4.82), P(cl * .3, ct + .11, 5.06), P(-cl * .3, ct + .11, 5.06)], '#5a5f63', .1);   // the name in dark letters
+      s += rail(P(-cl / 2, ct), P(cl / 2, ct), 5.6, 6.5, WHITE) + rail(P(-cl / 2, back + .1), P(-cl / 2, ct), 5.6, 6.5, WHITE) + rail(P(cl / 2, back + .1), P(cl / 2, ct), 5.6, 6.5, WHITE);   // the terrace's balustrade
+      return s;
+    });
+  };
+}
 
 function commHall(id, levels) {
   return () => {
@@ -137,6 +173,7 @@ LANDMARKS.push(
   { name: '騮先紀念科學館', ids: [LIUHSIEN], build: liuHsien },
   { name: '商管大樓', ids: [BIZ_TALL], build: bizTall },
   { name: '商管大樓 w461340669', ids: [BIZ_LOW], build: bizLow },
+  ...BIZ_PORCHES.map((id, k) => ({ name: '商管大樓 ' + id, ids: [id], build: bizPorch(id) })),   // its entrance porches: part of 商管大樓 in the list
   { name: '傳播館', ids: [COMM_A], build: commHall(COMM_A, 5) },
   { name: '傳播館 w235418089', ids: [COMM_B], build: commHall(COMM_B, 4) },
   { name: '學生活動中心', ids: [SAC, 'w295944658'], build: studentCentre },   // w295944658: the colonnade's roof (building=roof), drawn here as the colonnade, not as a block that hid the post office
