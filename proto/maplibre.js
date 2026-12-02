@@ -288,6 +288,59 @@ function flush(parent = WORLD) {
   shadowsDirty = true;
 }
 
+/* ---------------- static batching: the buildings drawn as a few big meshes ----------------
+   Every hand-built part is its own group of meshes (so it can be picked, hidden or moved), several hundred in all, and
+   a draw call each was too much for a laptop's built-in graphics. Once built, the meshes of the parts that show are
+   copied, placed where they stand, into one mesh per material and drawn so; the parts themselves move to layer 1:
+   not drawn (nor in the shadows), still found by the ray that picks them. When what shows changes (a building opened,
+   the trees of a new season) the batch is made again; the town's buildings that come in later are added as a new
+   batch of their own. The development page moves parts by hand, so it draws them one by one as before. */
+const BATCH_ON = window.parent === window, BATCHED = [];   // BATCHED: { key, mesh }
+// a part's batch: the buildings that open (their walls hide, their rooms show; landmarks/18-shops.js, 20-rooms.js) each
+// have their own, so opening one makes only those again; everything else shares the static ones
+function batchKey(o) {
+  for (let q = o; q; q = q.parent) if (q.userData.part) {
+    const P = PARTS.get(q.userData.part); if (!P) return 'static';
+    if (P.interior) return 'hall:' + P.interior;
+    const base = P.name.replace(/ w\d+$/, '');
+    return SHOP_LIST.some(s => s.building === base) ? 'hall:' + base : 'static';
+  }
+  return 'static';
+}
+// scope: 'all' (everything again), 'new' (only what is not batched yet, as batches of their own), 'halls' (the buildings
+// that open)
+function rebatch(scope) {
+  if (!BATCH_ON) return;
+  const drop = scope === 'all' ? () => true : scope === 'halls' ? k => k.startsWith('hall:') : () => false;
+  for (let i = BATCHED.length - 1; i >= 0; i--) if (drop(BATCHED[i].key)) { WORLD.remove(BATCHED[i].mesh); BATCHED[i].mesh.geometry.dispose(); BATCHED.splice(i, 1); }
+  WORLD.updateMatrixWorld(true);
+  const B = new Map(), seen = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }, tag = scope === 'new' ? '#' + performance.now() : '';
+  WORLD.traverse(o => {
+    if (o.userData.batch || !(o.isMesh || o.isLineSegments) || !(o.material === MAT || o.material === INK_MAT || o.material === GLASS_MAT)) return;
+    const key = batchKey(o);
+    if (scope === 'new' ? o.userData.batched : !drop(key)) return;
+    if (!seen(o)) { o.layers.set(0); o.userData.batched = false; return; }   // hidden: drawn by itself if it is shown again
+    const k = key + tag, b = B.get(k) || new Map(); B.set(k, b);
+    if (!b.has(o.material)) b.set(o.material, []); b.get(o.material).push(o);
+  });
+  for (const [key, mats] of B) for (const [mat, objs] of mats) {
+    const names = Object.keys(objs[0].geometry.attributes), parts = objs.map(o => o.geometry.clone().applyMatrix4(o.matrixWorld));
+    const g = new THREE.BufferGeometry();
+    for (const a of names) {
+      const arr = new Float32Array(parts.reduce((s, q) => s + q.attributes[a].array.length, 0)); let k = 0;
+      for (const q of parts) { arr.set(q.attributes[a].array, k); k += q.attributes[a].array.length; }
+      g.setAttribute(a, new THREE.Float32BufferAttribute(arr, parts[0].attributes[a].itemSize));
+    }
+    for (const q of parts) q.dispose();
+    const m = mat === INK_MAT ? new THREE.LineSegments(g, mat) : new THREE.Mesh(g, mat);
+    m.frustumCulled = false; m.userData.batch = true;
+    if (mat === MAT) { m.castShadow = true; m.receiveShadow = true; } if (mat === GLASS_MAT) m.renderOrder = 2;
+    WORLD.add(m); BATCHED.push({ key, mesh: m });
+    for (const o of objs) { o.layers.set(1); o.userData.batched = true; }
+  }
+  shadowsDirty = true;
+}
+
 /* ---------------- the sun, its shadows on the ground of the plot ---------------- */
 const sunLight = new THREE.DirectionalLight(0xffffff, 1); sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(phone ? 2048 : 4096, phone ? 2048 : 4096);
@@ -739,12 +792,14 @@ function buildPlot() {
   sendCatalog(); rebuildBillboards();
   flush();
   buildGlows(); buildMovers(); buildRain();
+  rebatch('all');
 }
 function rebuildTrees(season) {
   for (const m of treeMeshes) { WORLD.remove(m); m.geometry.dispose(); const i = SOLIDS.indexOf(m); if (i >= 0) SOLIDS.splice(i, 1); }
   const before = WORLD.children.length;
   geoReset(); buildTrees(season); flush(); builtSeason = season;
   treeMeshes = WORLD.children.slice(before);
+  rebatch('all');
 }
 
 /* ---------------- the rest of the map: every building in the loaded tiles, drawn the same way ---------------- */
@@ -774,7 +829,7 @@ function buildFeature({ f, polys }) {
 }
 let pumping = false;
 function pump() {
-  if (!queue.length) { pumping = false; rebuildBillboards(); return; }   // the town's buildings are in: places inside them float higher
+  if (!queue.length) { pumping = false; rebuildBillboards(); rebatch('new'); return; }   // the town's buildings are in: places inside them float higher
   pumping = true; const t0 = performance.now();
   while (queue.length && performance.now() - t0 < 14) buildFeature(queue.shift());
   flush(); map.triggerRepaint();
@@ -1562,7 +1617,7 @@ function npcSelect(a) {
 let npcMark = null;
 
 /* ---------------- a tap on a building flies to it ---------------- */
-const ray = new THREE.Raycaster(), HIT = new THREE.Vector3();
+const ray = new THREE.Raycaster(), HIT = new THREE.Vector3(); ray.layers.enableAll();   // the batched parts sit on layer 1
 // the building or landmark under a spot: when several hold it, the smallest (a statue in front of a hall: 旅者 stands
 // inside 松濤2館's outline, and a tap on her flew to the hall)
 // left out of the campus list (hidden on the development page): no icon, and a tap on it does nothing (the user)
@@ -1640,7 +1695,7 @@ function openInterior(hall, shop = null) {   // hall: a building's name, its wal
   // shop.only: hide just that part of it (one wing of 宮燈教室); an interior with a room id shows only for that room
   openHall = hall; const only = shop && shop.only, room = shop && shop.id;
   for (const [, P] of PARTS) { if (P.interior) P.group.visible = P.interior === hall && (!P.room || P.room === room); else { const base = P.name.replace(/ w\d+$/, ''); if (SHOP_LIST.some(s => s.building === base)) P.group.visible = base !== hall || (!!only && P.name !== only); } }
-  shadowsDirty = true;
+  shadowsDirty = true; rebatch('halls');
 }
 /* ---------------- the building in view: its name on the title card, its places' icons in 2D ----------------
    A building or landmark picked (3D: flown to; 2D: its icon or outline tapped) becomes the current one: the title card
