@@ -67,8 +67,10 @@ function paintMap(night, wet) {
   lastNight = night; lastWet = wet;
   if (!styleReady) return;   // the style is still loading: applyLook() paints with these once it is in
   for (const [id, prop, c, ground] of PAINTS) try { map.setPaintProperty(id, prop, nightHex(c, night, ground && wet)); } catch (_) {}
-  for (const l of map.getStyle().layers) if (l.type === 'symbol') try {
+  for (const l of map.getStyle().layers) if (l.type === 'symbol' && l.id !== 'area-labels') try {
     map.setPaintProperty(l.id, 'text-color', night > .45 ? '#f4efe2' : INK); map.setPaintProperty(l.id, 'text-halo-color', night > .45 ? '#24332e' : '#fffcf2'); } catch (_) {}
+  if (map.getLayer('area-labels')) { map.setPaintProperty('area-labels', 'text-color', ['get', night > .45 ? 'inkN' : 'ink']); map.setPaintProperty('area-labels', 'text-halo-color', night > .45 ? '#2a2320' : '#fff6e6'); }
+  if (CAMPUS_NAME) CAMPUS_NAME.classList.toggle('night', night > .45);
 }
 
 /* ---------------- drawing in the Pocket City manner ---------------- */
@@ -714,6 +716,12 @@ function buildPlot() {
   }
   buildFurniture();
   for (const p of SCENE.pois || []) if (p.name && inPoly([p.x, p.y], CAMPUS)) CATALOG.push({ id: 'p:' + p.name + '@' + Math.round(p.x) + ',' + Math.round(p.y), cat: '地點', name: p.name, kind: p.kind, at: [p.x, p.y] });
+  // the shops of the neighbourhoods drawn so far (AREAS with shops: true): the map's own names there give way to these
+  const listed = new Set(AREA_SHOP_LIST.map(q => q.area));   // areas with a checked list of their own
+  const picksOnly = typeof FOOD_PICKS_ONLY !== 'undefined' && FOOD_PICKS_ONLY;   // the areas: only the food picks (landmarks/25-food-picks.js)
+  for (const q of AREA_SHOP_LIST) if (!picksOnly || FOOD_PICKS[q.name]) CATALOG.push({ id: 'g:' + q.name + '@' + Math.round(q.at[0]) + ',' + Math.round(q.at[1]), cat: '地點', name: q.name, kind: q.kind, at: q.at, area: q.area, addr: q.addr, rec: typeof FOOD_PICKS === 'object' ? FOOD_PICKS[q.name] : undefined });
+  for (const p of SCENE.pois || []) { if (!p.name || /已搬遷/.test(p.name) || inPoly([p.x, p.y], CAMPUS)) continue;
+    const a = shopAreaAt([p.x, p.y]); if (a && !listed.has(a.name)) CATALOG.push({ id: 'p:' + p.name + '@' + Math.round(p.x) + ',' + Math.round(p.y), cat: '地點', name: p.name, kind: p.kind, at: [p.x, p.y], area: a.name }); }
   // named things the scene and the tiles leave out (tools/build.py campus_extras, from OpenStreetMap): car and scooter
   // parks, the aircraft on show, named lawns and squares, 鐘塔. One name can cover areas far apart (D區停車場 lines several
   // roads): an entry for each bunch of areas within 40 m of one another, so each has its icon
@@ -1054,6 +1062,9 @@ function rebuildBillboards() {
       el = document.createElement('button'); el.type = 'button'; el.className = 'bb';
       el.innerHTML = `<span class="ic">${iconSvg(b.icon)}</span><span class="nm"></span>`;
       el.querySelector('.nm').textContent = b.name; el.setAttribute('aria-label', b.name);
+      if (b.it.rec) {   // a food pick (landmarks/25-food-picks.js): its dishes under its name
+        const r = document.createElement('small'); r.textContent = '推薦：' + b.it.rec; el.querySelector('.nm').appendChild(r);
+        el.setAttribute('aria-label', b.name + '，推薦：' + b.it.rec); }
       el.style.setProperty('--ic', b.colour);
       el.onclick = e => { e.stopPropagation(); if (moveMode) return; const b = BBS.find(q => q.el === el); if (b === bbOpen) openIcon(null); else focusIcon(b); };   // again: closes
       el.onpointerdown = e => iconDragStart(e, el);
@@ -1147,14 +1158,62 @@ function placeBillboards() {
 }
 // the map's own names of buildings and roads show only in 2D (place and water names stay)
 const NAMED = new Set(['transportation_name', 'poi', 'housenumber', 'building', 'aerodrome_label']);
+// the neighbourhoods round the campus students know by name (淡江時報 2019〈五虎崗上大學城〉's 生活圈; their edges are
+// not drawn anywhere: each a name at about its middle, read from the article's directions). Shown in 2D with the
+// road names; a tap flies there. 淡江學園 (the fifth, a dormitory in 北淡水) is left out: its place is not confirmed.
+const CAMPUS_LABEL_AT = [-5, 35], CAMPUS_LABEL_MAXZOOM = 16.6;   // 淡江大學's own name: only when zoomed out (its icons need the room up close)
+const inRingGrown = (p, r, d) => inPoly(p, r) || r.some((a, i) => { const b = r[(i + 1) % r.length], ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2)); return Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) < d; });
+const shopAreaAt = p => AREAS.find(a => a.shops && inRingGrown(p, a.ring, 8));   // a shop of a drawn neighbourhood (within 8 m of its edge)
+const AREAS = [   // ring: its rough extent, cut at the campus edge: 金雞母 the two 淡大金雞母 communities' OSM outlines; 大學城 past 翰林橋, the shops of 北新路182巷 (meeting 大田寮 by the 紅27 stop); 大田寮 the shops along 學府路 outside the sports ground, 水源街 a band along 水源街二段 (圖書館側門 to the 120巷 corner) and its 74巷, 92巷 lanes (fitted to the shops OpenStreetMap lists; 推定)
+  { name: '大學城', at: [250, 262], note: '從商管大樓過翰林橋，北新路182巷一帶', shops: true, fill: '#e3ad9e', edge: '#a8614f', ink: ['#a8614f', '#f0b39f'],
+    ring: [[160.8, 271.6], [161.2, 284.5], [169.9, 297.9], [162.9, 310.0], [164.7, 324.3], [152.7, 333.7], [150.0, 346.8], [154.2, 356.7], [164.1, 360.7], [170.7, 359.0], [176.3, 353.4], [178.4, 341.3], [176.2, 330.3], [185.9, 323.7], [192.1, 325.7], [205.0, 345.0], [270.0, 348.0], [322.0, 322.0], [328.8, 268.5], [332.0, 265.3], [345.3, 261.7], [349.3, 256.2], [350.2, 249.5], [347.2, 242.2], [337.7, 234.0], [341.8, 216.1], [340.8, 209.1], [335.8, 203.0], [325.2, 197.9], [322.0, 182.0], [313.1, 175.4], [312.5, 159.5], [306.9, 153.9], [296.7, 150.3], [294.2, 139.5], [290.2, 134.0], [279.7, 130.8], [271.4, 134.7], [258.7, 151.5], [184.5, 206.9], [150.6, 249.2]] },
+  { name: '金雞母', at: [322, 30], note: '淡大金雞母社區（一期、二期），北新路184巷旁', shops: true, fill: '#c4b2e2', edge: '#76619c', ink: ['#76619c', '#c7b5ea'],
+    ring: [[274.1, -22.8], [280.8, 46.3], [286.6, 49.1], [288.4, 52.3], [292.0, 134.7], [298.3, 143.3], [304.9, 146.0], [310.7, 145.1], [318.1, 140.2], [346.1, 138.1], [349.4, 123.2], [365.3, 119.7], [368.2, 116.2], [368.1, 55.5], [373.8, 52.8], [381.5, 56.9], [388.5, 56.8], [394.2, 52.9], [396.8, 46.5], [395.9, 40.7], [391.7, 35.5], [375.7, 29.1], [364.7, 29.4], [354.3, 17.3], [350.8, -10.5], [353.6, -18.7], [360.6, -23.2], [363.7, -28.4], [361.0, -49.9], [353.0, -53.6], [315.3, -50.0], [309.3, -55.1], [299.8, -58.5], [293.2, -64.5], [272.3, -63.2]] },
+  { name: '水源街', at: [45, -175], note: '圖書館側門外的水源街二段，與74巷、92巷的店家', shops: true, fill: '#94d0cb', edge: '#2f7c76', ink: ['#2f7c76', '#8fe0d8'],
+    ring: [[76.9, -255.1], [30.9, -278.5], [21.6, -278.1], [14.2, -272.6], [11.0, -264.0], [12.5, -256.2], [29.7, -241.2], [-0.4, -172.5], [-0.6, -164.5], [5.4, -150.9], [-32.1, -121.6], [-79.4, -74.8], [-83.6, -55.3], [-75.6, -43.0], [-24.6, -90.8], [-24.4, -91.0], [7.0, -115.2], [32.1, -134.5], [39.6, -140.2], [39.7, -140.3], [103.4, -184.9], [114.1, -194.4], [128.9, -211.4], [175.7, -265.8], [175.9, -266.0], [183.3, -273.0], [183.5, -273.2], [183.8, -273.4], [184.0, -273.5], [184.3, -273.6], [184.6, -273.7], [184.9, -273.8], [185.2, -273.8], [185.5, -273.8], [185.8, -273.8], [186.1, -273.8], [186.3, -273.7], [186.6, -273.6], [193.4, -270.5], [191.8, -275.1], [182.6, -283.7], [170.4, -287.0], [158.1, -284.1], [95.8, -214.8], [91.9, -216.9], [90.9, -223.3], [114.6, -252.2], [116.4, -264.1], [109.8, -272.2], [100.3, -273.7], [93.2, -270.0], [81.6, -256.2]] },
+  { name: '大田寮', at: [-90, 330], note: '運動場、體育館外的學府路一帶（含學府路198巷）', shops: true, fill: '#ecd383', edge: '#9a7618', ink: ['#8f6c12', '#f2d98c'],
+    ring: [[-215.6, 316.3], [-215.0, 320.0], [-214.1, 321.8], [-214.2, 324.1], [-227.1, 345.2], [-228.5, 348.9], [-228.3, 352.6], [-227.2, 355.5], [-224.7, 358.3], [-222.0, 359.8], [-219.3, 360.4], [-216.4, 360.1], [-214.3, 359.4], [-211.9, 357.8], [-210.1, 355.6], [-197.4, 335.1], [-195.5, 333.7], [-193.6, 333.5], [-150.0, 360.0], [-60.1, 392.0], [-53.3, 392.5], [-51.4, 394.3], [-50.4, 398.4], [-48.9, 401.2], [-46.1, 403.6], [-43.4, 404.7], [-39.3, 404.8], [-35.0, 403.0], [-32.3, 399.9], [-30.3, 394.7], [-27.8, 393.1], [30.0, 395.0], [100.0, 330.0], [150.0, 250.0], [135.0, 239.5], [130.0, 243.4], [126.4, 251.8], [121.5, 259.6], [120.1, 260.9], [117.5, 261.4], [102.2, 257.4], [98.3, 259.2], [88.5, 270.4], [71.5, 297.5], [70.2, 298.6], [68.7, 299.1], [66.7, 298.8], [51.0, 292.1], [49.7, 291.2], [48.8, 289.8], [48.6, 287.8], [53.7, 254.7], [42.0, 253.1], [29.6, 256.5], [12.4, 286.0], [10.2, 322.0], [8.9, 324.3], [6.3, 325.3], [-9.9, 325.6], [-11.8, 325.1], [-66.1, 288.2], [-67.4, 286.7], [-67.8, 285.2], [-67.4, 283.2], [-55.1, 256.2], [-54.2, 254.9], [-52.8, 254.1], [-50.1, 254.1], [-11.2, 267.5], [-11.0, 264.2], [-30.5, 255.8], [-32.3, 253.7], [-32.4, 251.2], [-95.2, 253.7], [-106.2, 262.6], [-99.4, 271.9], [-98.8, 273.8], [-99.2, 275.8], [-100.5, 277.3], [-107.6, 282.2], [-109.7, 282.9], [-111.9, 282.4], [-124.4, 275.0], [-136.1, 275.2], [-143.1, 271.8], [-154.3, 268.8], [-163.0, 260.7], [-171.1, 258.0], [-186.7, 259.2], [-190.2, 269.3], [-199.7, 290.4]] },
+];
+// 淡江大學's own name: an element over the icons (they are elements too, above the map), in 2D when zoomed out
+let CAMPUS_NAME = null;
+function campusName() {
+  if (CAMPUS_NAME) return; const el = CAMPUS_NAME = document.createElement('div'); el.className = 'campus-name'; el.textContent = '淡江大學'; el.hidden = true; document.body.appendChild(el);
+  el.addEventListener('click', e => { e.stopPropagation(); openIcon(null); setHall(null); map.flyTo({ ...HOME, pitch: 0, bearing: map.getBearing(), padding: NO_PAD, duration: 900 }); });
+  map.on('move', placeCampusName); placeCampusName();
+}
+function placeCampusName() {
+  const el = CAMPUS_NAME; if (!el) return; const z = map.getZoom(), on = mode === '2d' && z > 13.5 && z < CAMPUS_LABEL_MAXZOOM;
+  el.hidden = !on; if (!on) return;
+  const q = map.project(toLngLat(CAMPUS_LABEL_AT)); el.style.transform = `translate(${q.x}px, ${q.y}px) translate(-50%, -50%)`;
+  el.style.fontSize = Math.round(18 + (Math.min(16.5, Math.max(14, z)) - 14) * 4) + 'px';
+}
+function addAreaLabels() {
+  const fonts = map.getStyle().layers.map(l => l.layout && l.layout['text-font']).filter(f => Array.isArray(f));
+  const font = fonts.find(f => /Bold/.test(f[0])) || fonts[0] || ['Noto Sans Bold'];   // bold, unlike the roads
+  map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: AREAS.map(a => ({ type: 'Feature', properties: { name: a.name, ink: a.ink[0], inkN: a.ink[1] }, geometry: { type: 'Point', coordinates: toLngLat(a.at) } })) } });
+  // their areas, tinted like the campus's (addZones) but paler: under the lawns, roads and buildings
+  const layers = map.getStyle().layers, firstRoad = layers.find(l => l['source-layer'] === 'transportation');
+  const firstGround = layers.find(l => l.type === 'fill' && ['park', 'landcover', 'landuse'].includes(l['source-layer']));
+  for (const [k, a] of AREAS.entries()) { const r = a.ring.map(toLngLat);
+    map.addSource('area-' + k, { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } } });
+    map.addLayer({ id: 'area-' + k, type: 'fill', source: 'area-' + k, paint: { 'fill-color': a.fill, 'fill-opacity': .8 } }, (firstGround || firstRoad || {}).id);
+    map.addLayer({ id: 'area-' + k + '-edge', type: 'line', source: 'area-' + k, paint: { 'line-color': a.edge, 'line-width': 2.4, 'line-dasharray': [3, 1.5], 'line-opacity': .95 } }, firstRoad && firstRoad.id);
+    PAINTS.push(['area-' + k, 'fill-color', a.fill, true], ['area-' + k + '-edge', 'line-color', a.edge, false]); }
+  map.addLayer({ id: 'area-labels', type: 'symbol', source: 'areas', minzoom: 14.5,
+    layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 16, 18, 24], 'text-letter-spacing': .3, 'text-allow-overlap': true, visibility: 'none' },
+    paint: { 'text-color': ['get', 'ink'], 'text-halo-color': '#fff6e6', 'text-halo-width': 2.4 } });
+  campusName();
+}
 function namesForMode() {
   if (!styleReady) return;
   const vis = mode === '2d' ? 'visible' : 'none';
+  if (map.getLayer('area-labels')) map.setLayoutProperty('area-labels', 'visibility', vis);
+  placeCampusName();
   for (const l of map.getStyle().layers) if (l.type === 'symbol' && NAMED.has(l['source-layer']) && map.getLayoutProperty(l.id, 'visibility') !== vis) map.setLayoutProperty(l.id, 'visibility', vis);
 }
 // the map's own icons and names inside the campus give way to the billboards
 function hideTileLabelsOnCampus() {
-  const r = CAMPUS.map(toLngLat), ring = [...r, r[0]], campus = { type: 'Polygon', coordinates: [ring] };
+  const r = CAMPUS.map(toLngLat), ring = [...r, r[0]], campus = { type: 'MultiPolygon', coordinates: [[ring], ...AREAS.filter(a => a.shops).map(a => { const q = a.ring.map(toLngLat); return [[...q, q[0]]]; })] };   // and the drawn neighbourhoods: their shops are our icons
   for (const l of map.getStyle().layers) if (l.type === 'symbol' && /^poi_|^water_name_point/.test(l.id)) {
     const f = map.getFilter(l.id); map.setFilter(l.id, f ? ['all', f, ['!', ['within', campus]]] : ['!', ['within', campus]]);
   }
@@ -1289,7 +1348,7 @@ window.__world = { toLngLat, toPlot, partAt: (x, y) => partAt(x, y), get moveMod
 map.on('styleimagemissing', e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
 const camera = new THREE.Camera(), inv = new THREE.Matrix4();
 map.on('style.load', () => {
-  restyle(map); addZones(map); addCentreLines(map); addRoadEdits(); addBusRoutes(); hideTileLabelsOnCampus(); styleReady = true; applyLook(); roadHides(); namesForMode();
+  restyle(map); addZones(map); addCentreLines(map); addRoadEdits(); addBusRoutes(); addAreaLabels(); hideTileLabelsOnCampus(); styleReady = true; applyLook(); roadHides(); namesForMode();
   // the map's own 3D blocks give way to ours; its flat footprints stay as a hint until a tile's buildings are drawn
   const bl = map.getStyle().layers.filter(l => l['source-layer'] === 'building'), src = bl[0] && bl[0].source;
   for (const l of bl) if (l.type === 'fill-extrusion') map.setLayoutProperty(l.id, 'visibility', 'none');
@@ -1326,6 +1385,7 @@ map.on('style.load', () => {
   map.on('moveend', placeShadows); placeShadows();   // the shadows follow the view (once a move has ended)
   applyState(); fetchWeather(); setInterval(fetchWeather, 10 * 60 * 1000); setInterval(applyState, 60 * 1000);
   map.once('idle', () => { $('loading').hidden = true; });
+  if (map.getLayer('area-labels')) map.moveLayer('area-labels');   // the neighbourhoods' names over the 3D buildings (the town's are drawn too)
 });
 
 /* ---------------- the development page's move mode: pick a hand-built part, drag it ---------------- */
@@ -1851,6 +1911,9 @@ function roadPiece(src, id, tap) {
 }
 const ROAD_W = { motorway: 14, trunk: 12, primary: 11, secondary: 9, tertiary: 8, minor: 6, service: 4, track: 3, path: 2.2 };
 map.on('click', e => {
+  if (mode === 'walk') return;   // walking: a tap only looks around
+  { const f = mode === '2d' && map.getLayer('area-labels') && map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ['area-labels'] })[0];
+    if (f) { const a = AREAS.find(q => q.name === f.properties.name); if (a) { openIcon(null); setHall(null); map.flyTo({ center: toLngLat(a.at), zoom: 17.4, bearing: map.getBearing(), pitch: 0, padding: NO_PAD, duration: 900 }); toast(a.name + '：' + a.note); return; } } }   // a neighbourhood's name
   if (roadMode) {
     if (performance.now() - roadDragT < 400) return;   // the end of a drag, not a tap
     const box = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], tap = groundAt(e.point.x, e.point.y);
@@ -1884,6 +1947,7 @@ function focusIcon(b) {
   map.flyTo({ center: toLngLat(b.at), zoom: Math.max(map.getZoom(), FLY_ZOOM), bearing: map.getBearing(), pitch: 0, padding: NO_PAD, duration: 900 });
 }
 function flyToEntry(it) {
+  if (mode === 'walk') setMode('3d');
   if (mode === '2d') { const b = BBS.find(q => q.it.id === it.id); return b ? focusIcon(b) : map.flyTo({ center: toLngLat(it.at || centreOf(it)), zoom: Math.max(map.getZoom(), FLY_ZOOM), duration: 900 }); }
   if (it.fps) return flyTo(it);
   const b = buildingAt(it.at[0], it.at[1]);
@@ -1942,13 +2006,17 @@ function setMe(ll, acc) {
 }
 // the find-me button: to your place, kept turned as it is (2D straight down); with no place, the whole campus
 function goToMe() {
+  if (mode === 'walk') { if (me) { walkEye = freeSpot(me.p); placeEye(); } return; }
   if (me) return map.flyTo({ center: me.ll, zoom: Math.max(map.getZoom(), ME_ZOOM), ...(mode === '2d' ? { pitch: 0 } : {}), duration: 900 });
   map.flyTo({ ...HOME, ...(mode === '2d' ? { pitch: 0, bearing: map.getBearing() } : {}), duration: 900 });
 }
 const MODES = ['3d', '2d'], MODE_NAME = { '2d': '2D 平面', '3d': '3D 立體' };
 function setMode(m, first) {   // first: as the page opens
-  mode = m; document.body.dataset.mode = m;
+  const was = mode; mode = m; document.body.dataset.mode = m;
+  $('walk').dataset.on = m === 'walk' ? '1' : '';
+  if (m === 'walk') return startWalk();
   const btn = $('mode'); btn.dataset.m = m; btn.title = `視角：${MODE_NAME[m]}（點一下切換）`; btn.setAttribute('aria-label', btn.title);
+  if (was === 'walk') { stopWalk(); if (m === '3d') { namesForMode(); toast(MODE_NAME[m]); map.easeTo({ center: toLngLat(walkEye), zoom: 18.6, pitch: HOME.pitch, bearing: walkBr, padding: NO_PAD, duration: 900 }); return; } }
   map.dragPan.enable(); map.doubleClickZoom.enable(); map.scrollZoom.enable(); map.touchZoomRotate.enable(); map.keyboard.enable(); map.dragRotate.enable();
   if (m === '2d') {
     map.touchPitch.disable();
@@ -2000,12 +2068,96 @@ addEventListener('message', e => {
   setMe(ll, me.acc); map.jumpTo({ center: ll });
   if (now - walkSent > 400) { walkSent = now; window.parent.postMessage({ type: 'tku-dev-me-picked', ll: ll.map(v => +v.toFixed(6)) }, '*'); }
 })(0);
-$('mode').onclick = () => setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
+/* 步行 (walk): a third view beside 3D and 2D, as if walking the campus at eye height. MapLibre's camera always looks at a
+   point on the ground and tilts at most 85°, so the eye is put EYE metres up by choosing the zoom, and the point it
+   looks at lies EYE·tan(tilt) ahead. Drag to look around (left and right, a little up and down); walk with the stick
+   at the bottom left, or W A S D / the arrow keys (Q E or ← → to turn, Shift to hurry). Buildings stop you (OSM
+   outlines; a building with a walk-through, WALK_SOLID, by its ground-floor halves); taps do nothing while walking. */
+const EYE = 1.6, WALK_V = 2.6, RUN_V = 6, TURN_V = 70, WALK_HANDLERS = ['dragPan', 'dragRotate', 'scrollZoom', 'touchZoomRotate', 'touchPitch', 'keyboard', 'doubleClickZoom'];
+let walkEye = [0, 0], walkBr = 0, walkPitch = 84, walkMove = [0, 0], walkRun = false, walkT0 = 0, WALL_CACHE = null;
+const walkKeys = new Set();
+function solids() {
+  if (WALL_CACHE) return WALL_CACHE;
+  const over = typeof WALK_SOLID === 'object' ? WALK_SOLID : {};
+  WALL_CACHE = [];
+  for (const b of SCENE.buildings) {
+    if (!b.ring || b.ring.length < 3 || (b.min || 0) > 2) continue;   // up on stilts or a roof over a walk: walk under it
+    for (const r of over[b.id] || [b.ring]) { const xs = r.map(p => p[0]), ys = r.map(p => p[1]); WALL_CACHE.push({ r, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }); }
+  }
+  return WALL_CACHE;
+}
+const solidAt = p => solids().some(o => p[0] > o.x0 - .3 && p[0] < o.x1 + .3 && p[1] > o.y0 - .3 && p[1] < o.y1 + .3
+  && [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]].some(([dx, dy]) => inPoly([p[0] + dx, p[1] + dy], o.r)));
+function freeSpot(p) {   // the nearest spot outside every building
+  if (!solidAt(p)) return p;
+  for (let r = 1; r < 40; r += 1) for (let k = 0; k < 16; k++) { const q = [p[0] + r * Math.cos(k * Math.PI / 8), p[1] + r * Math.sin(k * Math.PI / 8)]; if (!solidAt(q)) return q; }
+  return p;
+}
+function placeEye() {
+  const H = map.getCanvas().clientHeight || 600, c2c = (map.transform && map.transform.cameraToCenterDistance) || 1.5 * H;
+  const lat = toLngLat(walkEye)[1], C = 40075016.686 * Math.cos(lat * Math.PI / 180) * c2c / (512 * EYE);
+  const lo = Math.acos(Math.min(1, 2 ** 24 / C)) * 180 / Math.PI + .5;   // the lowest tilt the deepest zoom allows
+  walkPitch = Math.max(lo, Math.min(85, walkPitch));
+  const pr = walkPitch * Math.PI / 180, z = Math.log2(C * Math.cos(pr)), ahead = EYE * Math.tan(pr);
+  const br = walkBr * Math.PI / 180, f = enToPlot(Math.sin(br), Math.cos(br));
+  map.jumpTo({ center: toLngLat([walkEye[0] + f[0] * ahead, walkEye[1] + f[1] * ahead]), zoom: z, pitch: walkPitch, bearing: walkBr, padding: NO_PAD });
+}
+function startWalk() {
+  for (const h of WALK_HANDLERS) map[h].disable();
+  openIcon(null); setHall(null); namesForMode();
+  map.setMaxZoom(24); map.setMaxPitch(85);
+  walkEye = freeSpot(toPlot(map.getCenter().toArray()));
+  walkBr = map.getBearing(); walkPitch = 84; walkMove = [0, 0]; walkKeys.clear();
+  placeEye(); toast('步行：拖曳畫面看四周，用左下搖桿或 W A S D 走路');
+}
+function stopWalk() { walkKeys.clear(); walkMove = [0, 0]; joyKnob.style.transform = ''; map.setMaxZoom(23.5); for (const h of WALK_HANDLERS) map[h].enable(); }
+// drag on the map to look around
+{ let drag = null; const cv = map.getCanvasContainer();
+  cv.addEventListener('pointerdown', e => { if (mode !== 'walk') return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (mode !== 'walk' || !drag || e.pointerId !== drag.id) return;
+    walkBr -= (e.clientX - drag.x) * .25; walkPitch += (e.clientY - drag.y) * .12; drag.x = e.clientX; drag.y = e.clientY; placeEye(); });
+  const up = e => { if (drag && e.pointerId === drag.id) drag = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { if (mode === 'walk') e.preventDefault(); }, { passive: false }); }
+// the stick
+const joy = $('joy'), joyKnob = joy.firstElementChild;
+{ let id = null; const R = 40;
+  const at = e => { const b = joy.getBoundingClientRect(); let dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`; walkMove = [dx / R, -dy / R]; walkRun = Math.hypot(dx, dy) > R * .95; };
+  joy.addEventListener('pointerdown', e => { id = e.pointerId; joy.setPointerCapture(id); at(e); e.stopPropagation(); });
+  joy.addEventListener('pointermove', e => { if (e.pointerId === id) at(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; walkMove = [0, 0]; walkRun = false; joyKnob.style.transform = ''; };
+  joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end); }
+// the keys
+const WALK_KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', KeyD: 'r', ArrowLeft: 'tl', ArrowRight: 'tr', KeyQ: 'tl', KeyE: 'tr', ShiftLeft: 'run', ShiftRight: 'run' };
+addEventListener('keydown', e => { if (mode !== 'walk' || !WALK_KEYS[e.code] || (e.target.closest && e.target.closest('input, textarea'))) return; walkKeys.add(WALK_KEYS[e.code]); e.preventDefault(); });
+addEventListener('keyup', e => { if (WALK_KEYS[e.code]) walkKeys.delete(WALK_KEYS[e.code]); });
+addEventListener('blur', () => walkKeys.clear());
+(function walkLoop(now) {
+  requestAnimationFrame(walkLoop);
+  const dt = Math.min(.1, (now - (walkT0 || now)) / 1000); walkT0 = now;
+  if (mode !== 'walk') return;
+  const K = walkKeys, mv = [walkMove[0] + (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0), walkMove[1] + (K.has('f') ? 1 : 0) - (K.has('b') ? 1 : 0)];
+  const turn = (K.has('tr') ? 1 : 0) - (K.has('tl') ? 1 : 0);
+  if (!mv[0] && !mv[1] && !turn) return;
+  walkBr += turn * TURN_V * dt;
+  const l = Math.hypot(mv[0], mv[1]);
+  if (l > 0) {
+    const v = (walkRun || K.has('run') ? RUN_V : WALK_V) * Math.min(1, l) * dt, br = walkBr * Math.PI / 180;
+    const f = enToPlot(Math.sin(br), Math.cos(br)), r = enToPlot(Math.cos(br), -Math.sin(br));
+    const d = [(f[0] * mv[1] + r[0] * mv[0]) / l * v, (f[1] * mv[1] + r[1] * mv[0]) / l * v], p = walkEye;
+    for (const q of [[p[0] + d[0], p[1] + d[1]], [p[0] + d[0], p[1]], [p[0], p[1] + d[1]]]) if (!solidAt(q)) { walkEye = q; break; }   // slide along a wall
+  }
+  placeEye();
+})(0);
+$('mode').onclick = () => setMode(mode === 'walk' ? '3d' : MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
+$('walk').onclick = () => setMode(mode === 'walk' ? '3d' : 'walk');
+if (window.parent === window) $('walk').hidden = true;   // 步行 only on the development page (the site and the app leave it out)
 $('locate').onclick = goToMe;
 // the compass: points north; a tap turns north up again
 const needle = $('compass').firstElementChild;
 const turnNeedle = () => { needle.style.transform = `rotate(${-map.getBearing()}deg)`; };
 map.on('rotate', turnNeedle); turnNeedle();
-$('compass').onclick = () => map.easeTo({ bearing: 0, duration: 600 });
+$('compass').onclick = () => { if (mode === 'walk') { walkBr = 0; placeEye(); } else map.easeTo({ bearing: 0, duration: 600 }); };
 setMode('3d', true);
 })();

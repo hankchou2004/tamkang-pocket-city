@@ -167,9 +167,20 @@
 - 實驗劇場：https://tkutimes.az.tku.edu.tw/fpdf/22996.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/26178.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/56396.pdf
 - 健康中心（衛生保健組）：https://tkutimes.az.tku.edu.tw/fpdf/5665.pdf
 - 達文西樂創基地：https://usr.tku.edu.tw/UsrResDtl.cshtml?Newsid=56062 、https://tkutimes.az.tku.edu.tw/fpdf/49064.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/51944.pdf
-- 松濤廣場、牧羊草坪：只找到泛稱與改建計畫（https://tkutimes.az.tku.edu.tw/fpdf/58902.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/22494.pdf ），沒有補畫。
+- 牧羊草坪：淡江時報「牧羊草坪」（2009、2011、2012、2013）、維基百科「李雙澤」、中央社 2025-10-27（Google 圖片搜尋的校園素材庫照片，只看不存）：榕樹下的大片草地，李雙澤紀念碑（石上鑄吉他，2007 年立碑，2025 年重新設置）。
+- 松濤廣場：Google 街景（只看不存）：松濤館群中間的平坦草地，邊上是鐘塔的圓形石階，四周是停車格與車道。
 - 美食廣場（松濤館地下樓）：https://tkutimes.az.tku.edu.tw/fpdf/59546.pdf （2025 整修後照片）、https://tkutimes.az.tku.edu.tw/fpdf/25622.pdf 、https://tkutimes.az.tku.edu.tw/fpdf/14665.pdf （入口招牌，2014）、https://tkutimes.az.tku.edu.tw/fdoc/7879.doc 、https://tkutimes.az.tku.edu.tw/fdoc/7863.doc （1999 改建、入口）
 - 鳳凰噴水池的水柱：淡江時報「尋訪淡江的故事」照片、中央社空拍（Google 圖片搜尋，只看不存）。
 - 水舞廣場（景觀噴泉）的噴水：https://tkutimes.tku.edu.tw/dtl.aspx?no=6187 （2000-11-08 文錙藝術中心特別報導，電腦控制、十五種花式噴水；照片只看不存）
 - 商管大樓入口門廊（w513476756、w513476757）：Google 街景 2013（只看不存）。
 - 工學大樓正門與凹處入口：Google 街景（只看不存）。
+- 校外生活圈（大學城、金雞母、水源街、大田寮）：淡江時報〈五虎崗上大學城〉https://tkutimes.tku.edu.tw/dtl.aspx?no=50771 、ETtoday 2015-10-30 https://www.ettoday.net/news/20151030/588374.htm
+- 水源街店屋：Google 街景（水源街二段沿路，只看不存）；店家：Google 地圖搜尋結果的店名、門牌與位置（2026-12-01），不存照片與評論。
+- 水源街店屋的街廓範圍與屋頂顏色：Esri World Imagery 衛星影像（只看不存）。
+- 大學城、金雞母、大田寮店家：Google 地圖搜尋結果的店名、門牌與位置（2026-12-02），不存照片與評論；這三區與水源街都不用 OSM 的店家資料。
+- 大學城、金雞母、大田寮的屋頂顏色、頂樓加蓋與 OSM 沒畫的店屋：Esri World Imagery 衛星影像（只看不存）。
+- 大學城、金雞母、大田寮的牆色、騎樓、鐵捲門與雨棚、學府路北段一層樓店面：Google 街景（各區沿街數處，只看不存）。
+- 美食推薦（landmarks/25-food-picks.js，只取店名與推薦菜色，每家以 Google 地圖確認仍營業與位置 2026-12-02）：風傳媒 2026-02-15 https://www.storm.mg/lifestyle/11100313 、輕旅行 2024-10-14 https://travel.yam.com/article/135787 、登峰食品部落格 2024-12-02 https://www.fish-ball.com.tw/post-003/ 、Elaine藥師（2026 菜單）https://elainelife.com/tamsui-duck-blood-and-stinky-tofu/ 、GOMAJI 2021 https://www.gomaji.com/blog/%E6%B7%A1%E6%B1%9F%E5%A4%A7%E5%AD%B8%E7%BE%8E%E9%A3%9F/ 、ETtoday 2015 https://travel.ettoday.net/article/511145.htm 、食尚玩家 https://supertaste.tvbs.com.tw/review/322490 、https://supertaste.tvbs.com.tw/food/337241 、Dcard 淡江板與美食板（僅搜尋摘要）
+- 金雞母社區樓層：信義房屋、樂居社區頁的文字資料（六層）。
+- 翰林橋無障礙坡道：淡江時報〈友善校園遞關懷 翰林橋新設無障礙坡道〉2016-03-03 https://tkutimes.tku.edu.tw/dtl.aspx?no=33141 （照片只看不存）；兩座橋的位置依 OpenStreetMap way 280425249、280425251。
+- 力霸大學城穿堂（正對翰林橋，穿到北新路182巷5弄）與翰林橋下的水溝：Google 街景（只看不存）；水溝線依 OpenStreetMap way 280425253。

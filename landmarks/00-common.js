@@ -27,6 +27,9 @@ const treePart = (p, th, crowns, col, trunk = '#7a6352', tr = .25) => obj(polygo
 });
 // circles [x, y, r] (plot metres) kept clear of the scene's trees: a landmark standing in the open pushes its own
 const TREE_CLEAR = [];
+// the checked shop lists of the neighbourhoods off campus (landmarks/21-*.js and on push to it; proto/maplibre.js lists them)
+const AREA_SHOP_LIST = [];
+const WALK_SOLID = {};   // 步行: a building's solid parts at ground level when it has a walk-through ({ id: [ring, ...] })
 
 /* ---------- palette ---------- */
 // 宮燈 palace style: tiled roof, red walls, vermilion columns, stone plinth, painted beams, lanterns

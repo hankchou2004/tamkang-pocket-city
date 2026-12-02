@@ -8,6 +8,7 @@
 
 - **3D**（預設）：自由移動、旋轉、傾斜；點建築飛到正面；不顯示名稱。
 - **2D**：正上方俯視；顯示路名與校內圖標，點圖標或建築移過去並顯示全名。
+- **步行**（只在本機開發頁，右下人形按鈕）：眼睛高度約 1.6 公尺的第一人稱視角；拖曳看四周，左下搖桿或 W A S D 走路（Shift 加速），建築會擋住（`WALK_SOLID` 可指定有穿堂的建築一樓實心部分）。
 
 ## 語言
 
@@ -39,6 +40,10 @@ python tools/bus_routes.py                     # 重新抓 756、紅27、紅28 �
   - 每個地標用 `LANDMARKS.push({ name, ids, build })` 登記。
   - `18-shops.js`：建築內的店家（`SHOPS`）與室內櫃位；室內物件用 `interior: '建築名'` 登記，平常隱藏。
   - `20-rooms.js`：建築內的廳室（也登記在 `SHOPS`，可設 `z` 樓層高度、`only` 只打開某一翼、`room` 同棟多間時只顯示那一間）。
+  - `21-shuiyuan.js`：校外生活圈「水源街」的店屋（水源街二段、74巷、92巷）。
+  - `22-daxuecheng.js`、`23-jinjimu.js`、`24-datianliao.js`：大學城（含翰林橋、力霸橋）、金雞母、大田寮的建築與店屋；共用 `streetBuilding()`、`shophouse()`、`footBridge()`。
+  - `25-food-picks.js`：美食推薦（`FOOD_PICKS`：店名對推薦菜色）。校外生活圈目前只顯示推薦店（`FOOD_PICKS_ONLY`），點開圖標顯示推薦菜色；推薦店若不在 21-24 的清單內也在這裡補上。
+  - 校外店家不用 OSM，各檔用 `AREA_SHOP_LIST.push(...)` 登記 Google 地圖查證過的店名與位置；生活圈範圍在 `proto/maplibre.js` 的 `AREAS`（`shops: true` 的區塊才列入店家）。
 - `work/city.json`：一般建築樣式、視角（`views`）、Field notes（`notes`）。
 - `work/places.json`：校內清單的名稱、類別、圖標與隱藏項目，以及手工物件的位移與旋轉（`moves`，維護者用本機開發頁編輯）。
 - `work/icons.json`：2D 圖標（CNS16282，台灣設計研究院，CC BY 4.0）。
